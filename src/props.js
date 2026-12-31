@@ -109,7 +109,7 @@ const REAL = {
   conveyor: ['Conveyor', { n: 1.2 }],
   kitchenette: ['Studio Kitchen', { n: 1.5 }],
   lift: ['Portable Lift'],
-  carlift: ['Car Lift', { n: 2 }],
+  carlift: ['Car Lift', { n: .7 }],
   lathe: ['Brake Lathe', { shop: 'car_repair' }],
   toolbox: ['Tool Cabinet', { shop: 'hardware car_repair' }],
   forklift2: ['Blue Forklift', { n: 1.4 }],
@@ -120,7 +120,7 @@ const REAL = {
   danger: ['Danger Sign'],
   handtruck: ['Hand Truck'],
   bucket: ['Green Bucket'],
-  bigfan: ['Giant Fan', { n: 1.8 }],
+  bigfan: ['Giant Fan', { n: .5 }],
   // From Objaverse and Microsoft Rocketbox
   cap: ['Bottle Cap', { shop: 'bar pub nightclub' }],
   acorn: ['Acorn', { where: 'park' }],
@@ -181,7 +181,7 @@ const REAL = {
   citybus: ['City Bus', { where: 'road', n: 1.8 }],
   school: ['School Bus', { where: 'road', n: 1.5 }],
   decker: ['Tour Bus', { where: 'road', n: 1.4 }],
-  heli: ['Parked Helicopter', { where: 'park', n: 2 }],
+  heli: ['Parked Helicopter', { where: 'park', n: .35 }],
   balloon: ['Hot Air Balloon', { where: 'park', n: 1.5 }],
   crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };

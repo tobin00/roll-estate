@@ -68,7 +68,7 @@ for o in scene.objects:
     if m.uv_layers.active: q = np.empty(len(m.loops) * 2); m.uv_layers.active.data.foreach_get('uv', q); uv = q.reshape(-1, 2)
     info.append((o.name, k, v.min(0).round(2).tolist(), v.max(0).round(2).tolist(), [s.name for s in o.material_slots]))
     V.append(v); T.append(t.reshape(-1, 3) + at); U.append(uv[l].reshape(-1, 3, 2)); slots = max(1, len(o.material_slots)); F.append(np.minimum(w, slots - 1) + len(mats)); at += n
-    mats += [base(s.material) for s in o.material_slots] or [('', np.array((.7, .7, .7)))]
+    if out != 'info': mats += [base(s.material) for s in o.material_slots] or [('', np.array((.7, .7, .7)))]
 if out == 'info':
     for i in info[:40]: print(i)
     print(len(info), 'parts')

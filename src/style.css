@@ -49,8 +49,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .rider { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 4px var(--ink); margin-top: 18px; padding: 14px 20px; display: grid; gap: 8px; width: min(400px, calc(100% - 30px)); margin-left: 15px; } .keys { color: #6a5a4a; }
 .post { position: absolute; left: calc(max(24px, 8vw) + 46px); top: 0; bottom: 0; width: 22px; background: var(--paper); box-shadow: 4px 0 0 #d9cbb1; }
 #credit { position: fixed; left: 0; right: 0; bottom: 0; padding: 3px 10px calc(3px + env(safe-area-inset-bottom)); font-size: .68rem; text-align: center; color: #33415f; background: #ffffff8c; } #credit a { color: inherit; }
-@media (max-width: 900px) { #where { top: auto; bottom: calc(26px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; } #where b { font-size: .95rem; } #where span { font-size: .74rem; } #got { bottom: calc(92px + env(safe-area-inset-bottom)); } #fps { bottom: 84px; } #arrow { top: 120px; } }
+@media (max-width: 900px) { #where { top: auto; bottom: calc(50px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; } #where b { font-size: .95rem; } #where span { font-size: .74rem; } #got { bottom: calc(112px + env(safe-area-inset-bottom)); } #fps { bottom: 104px; } #arrow { top: 120px; } }
 @media (max-width: 640px) { #marks li b { display: none; } #marks { font-size: .76rem; padding: 7px 10px; } #size { min-width: 132px; padding: 6px 12px 9px; } #dia { font-size: 1.7rem; } #buttons { top: calc(max(14px, env(safe-area-inset-top)) + 88px); } #arrow { top: 150px; } #credit { font-size: .55rem; } .rider { font-size: .92rem; } }
 @media (max-height: 560px) { .rider { display: none; } .sign { padding: 20px 30px; } .sign h1 { font-size: 3.4rem; } .sign h1 br { display: none; } #title { padding-bottom: 20px; } }
 @media (prefers-reduced-motion: reduce) { #got.pop, #sold.on em { animation: none; } }
-.touch #fps { right: auto; left: calc(12px + env(safe-area-inset-left)); bottom: 40px; text-align: left; }
+.touch #fps { right: auto; left: calc(12px + env(safe-area-inset-left)); bottom: 104px; text-align: left; }

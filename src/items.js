@@ -73,7 +73,7 @@ export class Items {
   // Keep the right cells alive around (x, z) for a ball of diameter d.
   stream(x, z, d) {
     for (const b of this.bands) {
-      const on = b.size > d * .035 && b.size < Math.max(d * 5, 4.5), c = b.size * CELL, i = Math.floor(x / c), j = Math.floor(z / c);
+      const on = b.size > d * .05 && b.size < Math.max(d * 5, 4.5), c = b.size * CELL, i = Math.floor(x / c), j = Math.floor(z / c);
       if (!on) { if (b.cells.size) { b.cells.clear(); b.ci = 1e9; } continue; }
       if (i === b.ci && j === b.cj) continue;
       b.ci = i; b.cj = j; const n = Math.ceil(REACH / CELL);
