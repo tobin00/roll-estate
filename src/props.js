@@ -1,6 +1,6 @@
-// Every small thing you can roll up, built from a few primitives at its real size in metres.
-// Each entry can later be swapped for a converted NVIDIA SimReady model: the game only needs
-// a geometry with position, normal and colour, standing on y = 0.
+// Everything small you can roll up, at its real size in metres, standing on y = 0. About half are
+// real NVIDIA SimReady objects, shrunk by tools/bake-props.py. The rest are built here from a few
+// primitives: mostly the living and the local, which that library doesn't have.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -56,7 +56,6 @@ const truck = (c, awn) => () => [
 ];
 const bottle = (c, l) => () => [cyl(c, .035, .035, .15, [0, .075, 0]), cyl(c, .013, .034, .06, [0, .18, 0]), cyl('#f4f4f4', .015, .015, .02, [0, .22, 0]), cyl(l, .0365, .0365, .06, [0, .08, 0])];
 const can = (c) => () => [cyl(c, .033, .033, .11, [0, .06, 0]), cyl('#d9dde2', .028, .033, .01, [0, .12, 0]), cyl('#d9dde2', .033, .028, .01, [0, .005, 0])];
-const book = (c) => () => [box(c, .17, .035, .24, [0, .0175, 0]), box('#fbf4e2', .165, .026, .235, [.006, .0175, 0])];
 
 // where: any, walk (off the road), road (parked at the kerb), park. mv: metres per second it wanders at.
 // shop: the kinds of shop whose doorstep it piles up on. n: how often it turns up.
@@ -67,25 +66,19 @@ const T = {
   acorn: ['Acorn', () => [ball('#b9793e', .011, [0, .012, 0], [1, 1.25, 1], 0), cyl('#6d4a2c', .008, .013, .009, [0, .024, 0])], { where: 'park' }],
   die: ['Lost Die', () => [box('#ffffff', .016, .016, .016, [0, .008, 0]), box('#e2443f', .005, .001, .005, [0, .0165, 0])]],
   cherry: ['Cherry', () => [ball('#d3213f', .012, [0, .012, 0]), ball('#d3213f', .012, [.022, .012, .008]), box('#4f8f3a', .002, .03, .002, [.006, .034, .002], [0, 0, -.35])]],
-  berry: ['Strawberry', () => [cone('#ec3b4d', .016, .032, [0, .016, 0], [PI, 0, 0]), cone('#4fa045', .014, .01, [0, .035, 0], undefined, 5)], { shop: 'greengrocer supermarket' }],
   mint: ['Peppermint', () => [cyl('#ffffff', .012, .012, .008, [0, .004, 0]), box('#ec3b4d', .024, .0085, .006, [0, .0045, 0])]],
   // Snacks
   pin: ['Campaign Button', () => [cyl('#3566c9', .028, .03, .006, [0, .003, 0], undefined, 14), cyl('#ffffff', .018, .018, .007, [0, .004, 0]), box('#e2443f', .034, .0085, .009, [0, .0045, 0])], { n: 1.5 }],
   farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])]],
   egg: ['Egg', () => [ball('#f8ead2', .022, [0, .028, 0], [1, 1.28, 1])], { shop: 'supermarket greengrocer cafe' }],
-  donut: ['Donut', () => [tor('#d9a05b', .032, .016, [0, .016, 0], [PI / 2, 0, 0]), tor('#ff8fb4', .032, .0145, [0, .021, 0], [PI / 2, 0, 0])], { shop: 'cafe bakery pastry' }],
   cupcake: ['Cupcake', () => [cyl('#5cb7c9', .032, .023, .035, [0, .018, 0]), ball('#ffe3ee', .034, [0, .045, 0], [1, .7, 1]), ball('#d3213f', .009, [0, .073, 0], undefined, 0)], { shop: 'cafe bakery pastry' }],
   golf: ['Golf Ball', () => [ball('#ffffff', .0214, [0, .0214, 0])], { where: 'park' }],
   tennis: ['Tennis Ball', () => [ball('#d2e63c', .033, [0, .033, 0])], { where: 'park' }],
   apple: ['Apple', () => [ball('#d93a35', .038, [0, .036, 0], [1, .92, 1]), cyl('#6d4a2c', .003, .003, .02, [0, .077, 0])], { shop: 'greengrocer supermarket' }],
-  coffee: ['Coffee To Go', () => [cyl('#ffffff', .042, .03, .11, [0, .055, 0]), cyl('#a8744a', .0415, .036, .045, [0, .06, 0]), cyl('#4a3226', .044, .044, .012, [0, .115, 0])], { shop: 'cafe', n: 1.4 }],
-  soda: ['Soda Can', can('#e2443f'), { shop: 'fast_food convenience food_court' }],
   seltzer: ['Seltzer', can('#49b8a8'), { shop: 'convenience restaurant' }],
-  beer: ['Beer Bottle', bottle('#7a4a21', '#f6c33b'), { shop: 'bar pub nightclub alcohol' }],
   wine: ['Wine Bottle', () => [cyl('#234d33', .038, .038, .19, [0, .095, 0]), cyl('#234d33', .014, .037, .05, [0, .215, 0]), cyl('#8c1f38', .015, .015, .06, [0, .265, 0]), cyl('#f5ead2', .039, .039, .08, [0, .1, 0])], { shop: 'restaurant alcohol' }],
   halfsmoke: ['Half-Smoke', () => [box('#e3b36b', .17, .04, .062, [0, .02, 0]), cyl('#a5402a', .016, .016, .185, [0, .044, 0], [0, 0, PI / 2]), box('#f6c33b', .15, .006, .008, [0, .06, 0], [0, .12, 0])], { shop: 'fast_food restaurant food_court', n: 1.4 }],
   pizza: ['Jumbo Slice', () => [part(new THREE.CylinderGeometry(.3, .3, .015, 3, 1, false, 0, .8), '#f2b84b', [0, .0075, 0]), ball('#c8372d', .03, [.06, .015, .12], [1, .25, 1]), ball('#c8372d', .03, [.1, .015, .2], [1, .25, 1])], { shop: 'fast_food' }],
-  tapebook: ['Mystery Novel', book('#c0392b'), { shop: 'books' }], lawbook: ['Rulebook', book('#2f6b4f'), { shop: 'books' }],
   // Market stall
   crab: ['Blue Crab', () => [ball('#4f8fc4', .075, [0, .05, 0], [.75, .4, 1.15]), ...[1, -1].flatMap((s) => [box('#4f8fc4', .1, .02, .025, [.06, .05, .1 * s], [0, .5 * s, 0]), ball('#e8663f', .028, [.12, .055, .11 * s], [1.3, .6, .8], 0), ...[0, 1, 2].map((i) => box('#3f79aa', .015, .015, .09, [-.05 + i * .035, .03, .11 * s], [.4 * s, 0, 0]))])], { shop: 'seafood restaurant', mv: .15 }],
   shoe: ['Sneaker', () => [box('#ffffff', .29, .03, .1, [0, .015, 0]), box('#e2443f', .27, .05, .09, [0, .05, 0]), box('#e2443f', .13, .06, .088, [-.065, .1, 0])], { shop: 'shoes clothes' }],
@@ -101,12 +94,9 @@ const T = {
   // Sidewalk
   cat: ['Rowhouse Cat', () => [box('#f0a24a', .34, .16, .14, [0, .22, 0]), ball('#f0a24a', .085, [.21, .33, 0]), cone('#f0a24a', .03, .06, [.2, .42, .045], undefined, 4), cone('#f0a24a', .03, .06, [.2, .42, -.045], undefined, 4), box('#ffffff', .04, .16, .04, [.13, .08, .04]), box('#ffffff', .04, .16, .04, [.13, .08, -.04]), box('#ffffff', .04, .16, .04, [-.13, .08, .04]), box('#ffffff', .04, .16, .04, [-.13, .08, -.04]), box('#d9822f', .04, .28, .04, [-.2, .38, 0], [0, 0, .3])], { mv: .4 }],
   dog1: ['Good Dog', dog('#d9a566', '#8a5a34'), { mv: .7, n: 1.3 }], dog2: ['Very Good Dog', dog('#4a4550', '#f4f0e8'), { mv: .8 }],
-  tcone: ['Traffic Cone', () => [box('#f26a2b', .36, .035, .36, [0, .018, 0]), cyl('#f26a2b', .03, .13, .65, [0, .35, 0]), cyl('#ffffff', .07, .092, .13, [0, .4, 0])], { n: 1.6 }],
   hydrant: ['Fire Hydrant', () => [cyl('#e2443f', .11, .13, .5, [0, .27, 0]), ball('#f6c33b', .12, [0, .55, 0], [1, .8, 1]), cyl('#f6c33b', .05, .05, .36, [0, .4, 0], [PI / 2, 0, 0]), cyl('#e2443f', .17, .17, .05, [0, .025, 0])]],
   suitcase: ['Carry-On', () => [box('#4aa3a2', .22, .52, .36, [0, .31, 0]), box('#2f6f70', .225, .04, .365, [0, .4, 0]), tor('#4a4550', .07, .01, [0, .58, 0], [0, PI / 2, 0]), box('#26262e', .2, .05, .05, [0, .025, .13]), box('#26262e', .2, .05, .05, [0, .025, -.13])]],
   crate: ['Produce Crate', () => [box('#c99a5b', .55, .28, .4, [0, .14, 0]), ...[[-.15, -.08], [.02, .08], [.17, -.06], [-.08, .1], [.1, -.1]].map(([x, z], i) => ball(['#e2443f', '#f08a2c', '#7fb84a'][i % 3], .085, [x, .29, z], undefined, 0))], { shop: 'greengrocer supermarket restaurant', n: 1.3 }],
-  guitar: ['Busker Guitar', () => [ball('#d98b3f', .2, [-.2, .06, 0], [1, .26, 1]), ball('#d98b3f', .15, [.04, .06, 0], [1, .33, 1]), box('#5a3a26', .55, .03, .05, [.4, .07, 0]), box('#5a3a26', .13, .03, .08, [.72, .07, 0]), cyl('#4a2f20', .05, .05, .012, [-.05, .115, 0])]],
-  tire: ['Spare Tire', () => [tor('#33333c', .25, .09, [0, .09, 0], [PI / 2, 0, 0], 12), cyl('#c4c9d0', .16, .16, .06, [0, .09, 0])], { shop: 'car_repair bicycle' }],
   trash: ['Trash Can', () => [cyl('#3f6b57', .27, .23, .8, [0, .4, 0]), cyl('#2c4d3f', .29, .29, .08, [0, .84, 0]), ball('#2c4d3f', .27, [0, .88, 0], [1, .4, 1])], { n: 1.4 }],
   scooter: ['Rental Scooter', () => [box('#2fc48d', .8, .06, .16, [0, .14, 0]), box('#2fc48d', .05, 1, .05, [.42, .62, 0], [0, 0, .12]), box('#26262e', .05, .05, .45, [.36, 1.12, 0]), wheel(.11, .05, [.48, .11, 0]), wheel(.11, .05, [-.42, .11, 0])], { n: 1.4 }],
   meter: ['Parking Meter', () => [cyl('#7d8590', .03, .03, 1.05, [0, .52, 0]), box('#5a6270', .16, .26, .2, [0, 1.16, 0]), ball('#5a6270', .1, [0, 1.3, 0], [.8, .8, 1]), box('#b9e4f0', .17, .1, .13, [.005, 1.2, 0])]],
@@ -114,7 +104,6 @@ const T = {
   // Street level
   mailbox: ['Mailbox', () => [box('#2f5fae', .52, .75, .55, [0, .72, 0]), cyl('#2f5fae', .275, .275, .52, [0, 1.08, 0], [0, 0, PI / 2], 12), ...[[.2, .2], [.2, -.2], [-.2, .2], [-.2, -.2]].map(([x, z]) => box('#24487f', .06, .36, .06, [x, .18, z])), box('#ffffff', .02, .14, .3, [.265, .8, 0])]],
   bench: ['Park Bench', () => [...[-.14, 0, .14].map((z) => box('#b0763f', 1.6, .05, .12, [0, .45, z])), ...[.62, .78].map((y) => box('#b0763f', 1.6, .12, .05, [0, y, -.24])), ...[-.65, .65].map((x) => box('#33333c', .06, .85, .45, [x, .42, -.05]))], { where: 'walk', n: 1.4 }],
-  bike: ['Bikeshare Bike', () => [tor('#26262e', .32, .03, [.52, .35, 0], undefined, 12), tor('#26262e', .32, .03, [-.52, .35, 0], undefined, 12), box('#e2443f', .9, .07, .05, [.05, .55, 0], [0, 0, .25]), box('#e2443f', .06, .55, .05, [-.2, .6, 0], [0, 0, .2]), box('#e2443f', .06, .75, .05, [.5, .7, 0], [0, 0, .15]), box('#26262e', .06, .05, .55, [.44, 1.06, 0]), box('#26262e', .25, .06, .15, [-.26, .9, 0])], { n: 1.5 }],
   p1: ['Hill Staffer', person('#3b4a6b', '#2a3145', '#e0aa82', '#4a3226'), { mv: 1.3, n: 2 }],
   p2: ['Tourist', person('#ff7f6b', '#d8c39a', '#f2c9a4', '#d9a441'), { mv: .8, n: 2 }],
   p3: ['Jogger', person('#35c0a4', '#33333c', '#8d5a3c', '#201a1a'), { mv: 2.6, n: 2 }],
@@ -126,7 +115,6 @@ const T = {
   stop: ['Stop Sign', () => [cyl('#a8aeb8', .035, .035, 2.2, [0, 1.1, 0], undefined, 6), cyl('#d8303a', .38, .38, .04, [0, 2.35, 0], [PI / 2, PI / 8, 0]), box('#ffffff', .5, .12, .05, [0, 2.35, 0])]],
   moped: ['Delivery Moped', () => [box('#f08a2c', .9, .3, .3, [0, .55, 0]), box('#f08a2c', .12, .7, .4, [.55, .7, 0], [0, 0, .3]), box('#26262e', .6, .1, .3, [-.2, .76, 0]), box('#e2443f', .45, .45, .45, [-.5, 1.05, 0]), box('#26262e', .06, .06, .65, [.42, 1.12, 0]), wheel(.26, .12, [.68, .26, 0]), wheel(.26, .12, [-.55, .26, 0])], { where: 'walk', n: 1.6 }],
   dumpster: ['Alley Dumpster', () => [box('#3f7a52', 1.8, 1, 1.1, [0, .65, 0]), box('#2c5a3b', 1.86, .1, 1.16, [0, 1.2, 0], [.06, 0, 0]), box('#2c5a3b', 1.86, .12, 1.14, [0, .75, 0]), box('#ffd24a', .5, .35, .02, [.4, .95, .56])], { where: 'walk', n: 1.8 }],
-  vending: ['Vending Machine', () => [box('#3566c9', .95, 1.85, .85, [0, .93, 0]), box('#cfeaf2', .6, 1.2, .02, [-.12, 1.15, .43]), ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => box(['#e2443f', '#f6c33b', '#36c2a3'][i % 3], .12, .22, .03, [-.32 + (i % 3) * .2, .8 + Math.floor(i / 3) * .36, .44])), box('#26262e', .16, .4, .02, [.33, 1.2, .43])], { where: 'walk', n: 1.6 }],
   potty: ['Porta-Potty', () => [box('#3f9fc9', 1.15, 2.1, 1.15, [0, 1.05, 0]), box('#f1ead9', 1.22, .16, 1.22, [0, 2.18, 0]), box('#2f7fa5', .75, 1.8, .03, [0, 1, .58]), cyl('#f1ead9', .06, .06, .4, [.4, 2.35, -.4])], { n: 1.8 }],
   golfcart: ['Golf Cart', () => [box('#f1ead9', 2.3, .45, 1.15, [0, .5, 0]), box('#c98f68', .6, .5, 1.05, [-.3, .95, 0]), box('#2f8f6b', 1.7, .08, 1.2, [-.15, 1.85, 0]), ...[[.65, .5], [.65, -.5], [-.95, .5], [-.95, -.5]].map(([x, z]) => box('#c4c9d0', .05, 1.2, .05, [x, 1.25, z])), ...[[.75, .5], [.75, -.5], [-.75, .5], [-.75, -.5]].map(([x, z]) => wheel(.24, .18, [x, .24, z]))], { n: 1.8 }],
   statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8 }],
@@ -144,13 +132,50 @@ const T = {
   crane: ['Tower Crane', () => [...[0, 1, 2, 3, 4, 5].map((i) => box(i % 2 ? '#f6b92e' : '#e8a51d', 2, 6, 2, [0, 3 + i * 6, 0])), box('#f6b92e', 34, 1.4, 1.4, [8, 36, 0]), box('#8c9099', 4, 3, 2.6, [-7.5, 35, 0]), box('#ffffff', 2.2, 2.4, 2.4, [1.5, 34, 1.6]), box('#33333c', .15, 14, .15, [20, 28.5, 0]), box('#e2443f', 3, 2, 2, [20, 21, 0])], { where: 'walk', n: 1.4 }],
 };
 
+// NVIDIA's objects, by their key in tools/bake-props.py
+const REAL = {
+  marble: ['Marble'], battery: ['9-Volt Battery'], spark: ['Spark Plug', { shop: 'car_repair' }], matches: ['Matchbox', { shop: 'bar tobacco' }], strawberry: ['Strawberry', { shop: 'greengrocer supermarket' }],
+  rubik: ['Puzzle Cube', { shop: 'toys gift' }], gear: ['Mystery Gear', { shop: 'bicycle hardware' }], baseball: ['Foul Ball', { where: 'park', n: 1.6 }], cassette: ['Mixtape', { shop: 'music pawnbroker' }], keys: ["Somebody's Keys"],
+  donut: ['Donut', { shop: 'cafe bakery pastry' }], cake: ['Slice of Cake', { shop: 'cafe bakery pastry restaurant' }], croissant: ['Croissant', { shop: 'cafe bakery pastry', n: 1.3 }], banana: ['Banana', { shop: 'greengrocer supermarket convenience', n: 1.3 }],
+  can: ['Soda Can', { shop: 'fast_food convenience food_court' }], soup: ['Tomato Soup', { shop: 'supermarket convenience' }], coffee: ['Coffee To Go', { shop: 'cafe', n: 1.4 }],
+  alarm: ['Alarm Clock', { shop: 'gift pawnbroker' }], mustard: ['Mustard', { shop: 'fast_food' }], beer: ['IPA', { shop: 'bar pub nightclub alcohol' }], crackers: ['Box of Crackers', { shop: 'supermarket convenience' }],
+  jensen: ['Leather Jacket Figurine', { shop: 'mobile_phone electronics', n: .5 }], frog: ['Bronze Frog', { shop: 'gift' }], lion: ['Bronze Lion', { shop: 'gift' }], drill: ['Power Drill', { shop: 'hardware car_repair' }],
+  spray: ['Spray Cleaner', { shop: 'laundry dry_cleaning' }], book: ['Coffee Table Book', { shop: 'books' }], phone: ['Wall Phone', { shop: 'mobile_phone' }], clogs: ['Pair of Clogs', { shop: 'shoes pharmacy' }],
+  trout: ['Rainbow Trout', { shop: 'seafood restaurant' }], hardhat: ['Hard Hat', { shop: 'hardware' }], cooker: ['Rice Cooker', { shop: 'restaurant' }], radio: ['Boombox', { shop: 'pawnbroker' }], fan: ['Desk Fan'],
+  extinguisher: ['Fire Extinguisher'], sledge: ['Sledgehammer', { shop: 'hardware' }], garbage: ['Garbage Bag', { n: 1.5 }], duffel: ['Duffel Bag', { shop: 'clothes' }], tire: ['Spare Tire', { shop: 'car_repair bicycle', n: 1.3 }],
+  wetfloor: ['Wet Floor Sign', { shop: 'restaurant fast_food' }], cone: ['Traffic Cone', { n: 1.8 }], toilet: ['Toilet'], guitar: ["Busker's Guitar"], tricycle: ['Red Tricycle', { n: 1.5 }], barrel: ['Blue Barrel'],
+  greenbin: ['Wheelie Bin', { n: 1.5 }], v12: ['V12 Engine', { shop: 'car_repair' }], tv: ['Vintage TV', { shop: 'pawnbroker' }], cooler: ['Water Cooler'], wheelbarrow: ['Wheelbarrow'], oven: ['Gas Range'],
+  wheelchair: ['Wheelchair', { shop: 'pharmacy' }], compressor: ['Air Compressor'], pallet: ['Pallet of Boxes', { n: 1.4 }], bicycle: ['Pink Bicycle', { shop: 'bicycle', n: 1.6 }], vending: ['Vending Machine', { n: 1.4 }],
+  scooter: ['White Scooter', { n: 1.5 }], bed: ['Hospital Bed', { n: 1.3 }], surgeon: ['Surgical Robot', { n: 1.2 }], scaffold: ['Rolling Scaffold', { n: 1.4 }], forklift: ['Forklift', { n: 1.6 }],
+  chassis: ['Half a Car', { where: 'road', n: 1.2 }],
+};
+
+async function loadReal() {
+  const [list, bin, atlas] = await Promise.all([
+    fetch('data/props.json').then((r) => r.json()), fetch('data/props.bin').then((r) => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('data/props.webp')]);
+  atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4;
+  return { atlas, props: list.map(({ key, size: [w, h, d], at, v, t }) => {
+    const q = new Uint16Array(bin, at, v * 5), idx = new Uint16Array(bin, at + v * 10, t * 3), nor = new Int8Array(bin, at + v * 10 + t * 6, v * 3);
+    const pos = new Float32Array(v * 3), wall = new Float32Array(v * 2);
+    for (let i = 0; i < v; i++) {
+      pos[i * 3] = (q[i * 3] / 65535 - .5) * w; pos[i * 3 + 1] = q[i * 3 + 1] / 65535 * h; pos[i * 3 + 2] = (q[i * 3 + 2] / 65535 - .5) * d;
+      wall[i * 2] = -2 - q[v * 3 + i * 2] / 65535; wall[i * 2 + 1] = q[v * 3 + i * 2 + 1] / 65535; // see cityMaterial for what wall means
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(nor, (x) => x / 127), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(v * 3).fill(1), 3)); g.setAttribute('wall', new THREE.BufferAttribute(wall, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    return [key, REAL[key][0], g, REAL[key][1]];
+  }) };
+}
+const plain = (g) => g.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-1), 2));
+
 // How big something feels: half its bulk, a quarter each its longest side and its height.
 // A flagpole and a refrigerator of the same height should not need the same ball.
 export const feel = (vol, long, h) => .5 * Math.cbrt(vol) + .25 * long + .25 * h;
 
-export function makeProps() {
-  return Object.entries(T).map(([key, [name, build, o = {}]]) => {
-    const geo = mergeGeometries(build());
+export async function makeProps() {
+  const real = await loadReal();
+  const types = [...Object.entries(T).map(([key, [name, build, o]]) => [key, name, plain(mergeGeometries(build())), o]), ...real.props].map(([key, name, geo, o = {}]) => {
     geo.computeBoundingBox();
     const s = geo.boundingBox.getSize(V()), vol = s.x * s.y * s.z * .5;
     return {
@@ -158,6 +183,7 @@ export function makeProps() {
       where: o.where ?? 'any', mv: o.mv ?? 0, n: o.n ?? 1, shop: o.shop ? o.shop.split(' ') : [],
     };
   }).sort((a, b) => a.size - b.size);
+  return { types, atlas: real.atlas };
 }
 
 export function makeTree() {
@@ -167,5 +193,5 @@ export function makeTree() {
     part(new THREE.IcosahedronGeometry(.2, 0), '#e9f0e4', [.17, .5, .1], [.5, 0, 0]),
     part(new THREE.IcosahedronGeometry(.18, 0), '#f3f7ee', [-.17, .55, -.08], [0, 1, .4]),
   ]);
-  return geo; // one metre tall, white crown: tinted per tree
+  return plain(geo); // one metre tall, white crown: tinted per tree
 }

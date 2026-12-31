@@ -2,7 +2,6 @@
 // always holds the same things, so nothing is stored until you take something. Only bands that matter
 // at the ball's current size exist at all, which keeps the count about level from penny to crane.
 import * as THREE from 'three';
-import { makeProps } from './props.js';
 import { key } from './city.js';
 
 const RATIO = 2.1, SMALLEST = .0095, CELL = 13, REACH = 62;
@@ -11,9 +10,9 @@ const CAP = 420;
 function rng(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export class Items {
-  constructor(city, mat) {
+  constructor(city, mat, types) {
     this.city = city; this.group = new THREE.Group(); this.bands = []; this.time = 0; this.live = 0;
-    this.types = makeProps();
+    this.types = types;
     for (const t of this.types) {
       const i = Math.floor(Math.log(t.size / SMALLEST) / Math.log(RATIO));
       (this.bands[i] ??= { i, size: SMALLEST * RATIO ** (i + .5), types: [], cells: new Map(), taken: new Map(), ci: 1e9, cj: 1e9 }).types.push(t);
@@ -138,14 +137,14 @@ function write(A, o, x, y, z, a, s) {
   A[o + 8] = n; A[o + 9] = 0; A[o + 10] = c; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
 }
 
-function asData(t) { // the same triangles in the ball's format, around their own middle
-  const g = t.geo; g.computeBoundingBox(); const h = g.boundingBox.max.y, P = g.attributes.position.array, N = g.attributes.normal.array, K = g.attributes.color.array, n = P.length / 3;
-  const d = { n, pos: new Float32Array(P), nor: new Int8Array(n * 4), col: new Uint8Array(n * 4) };
+function asData({ geo }) { // the same triangles in the ball's format, around their own middle
+  geo.computeBoundingBox(); const h = geo.boundingBox.max.y, g = geo.index ? geo.toNonIndexed() : geo, A = g.attributes, P = A.position.array, N = A.normal.array, K = A.color.array, n = P.length / 3;
+  const d = { n, pos: new Float32Array(P), nor: new Int8Array(n * 4), col: new Uint8Array(n * 4), wall: A.wall.array };
   for (let i = 0; i < n; i++) { d.pos[i * 3 + 1] -= h / 2; for (let j = 0; j < 3; j++) { d.nor[i * 4 + j] = N[i * 3 + j] * 127; d.col[i * 4 + j] = K[i * 3 + j] * 255; } d.col[i * 4 + 3] = 255; }
   return d;
 }
 export function turned(d, a, s = 1, tint) { // a copy, spun about y, scaled and tinted
-  const c = Math.cos(a), n = Math.sin(a), o = { n: d.n, pos: new Float32Array(d.pos.length), nor: new Int8Array(d.nor.length), col: d.col };
+  const c = Math.cos(a), n = Math.sin(a), o = { n: d.n, pos: new Float32Array(d.pos.length), nor: new Int8Array(d.nor.length), col: d.col, wall: d.wall };
   for (let i = 0; i < d.n; i++) {
     const x = d.pos[i * 3], z = d.pos[i * 3 + 2]; o.pos[i * 3] = (x * c + z * n) * s; o.pos[i * 3 + 1] = d.pos[i * 3 + 1] * s; o.pos[i * 3 + 2] = (z * c - x * n) * s;
     const u = d.nor[i * 4], w = d.nor[i * 4 + 2]; o.nor[i * 4] = u * c + w * n; o.nor[i * 4 + 1] = d.nor[i * 4 + 1]; o.nor[i * 4 + 2] = w * c - u * n;

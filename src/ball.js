@@ -3,7 +3,7 @@
 // by then the ball has grown over them.
 import * as THREE from 'three';
 
-const MAX = 150000; // vertices
+const MAX = 180000; // vertices
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), n = new THREE.Vector3(), axis = new THREE.Vector3();
 
 export class Ball {
@@ -40,7 +40,7 @@ export class Ball {
       n.set(data.nor[i * 4], data.nor[i * 4 + 1], data.nor[i * 4 + 2]).applyQuaternion(qi);
       const k = (o + i) * 4; a.normal.array[k] = n.x; a.normal.array[k + 1] = n.y; a.normal.array[k + 2] = n.z;
       for (let j = 0; j < 4; j++) a.color.array[k + j] = data.col[i * 4 + j];
-      a.wall.array[(o + i) * 2] = data.wall ? data.wall[i * 2] : -1; a.wall.array[(o + i) * 2 + 1] = data.wall ? data.wall[i * 2 + 1] : 0;
+      a.wall.array[(o + i) * 2] = data.wall[i * 2]; a.wall.array[(o + i) * 2 + 1] = data.wall[i * 2 + 1];
     }
     this.touch(o, count);
     this.head = o + count; this.used = Math.max(this.used, this.head); this.geo.setDrawRange(0, this.used);

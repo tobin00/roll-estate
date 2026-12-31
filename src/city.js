@@ -98,17 +98,20 @@ function strips(roads, extra, color, kind, order) {
 // ---------- Buildings: one mesh per 400 m square, each building a known run of its index buffer ----------
 
 // see: xyz is the ball, w its radius. Buildings between the eye and the ball open up so it is never hidden.
+export const atlas = { value: null };
 export const see = { value: new THREE.Vector4(0, 0, 0, 0) };
 export function cityMaterial(cut) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { // uv is metres along the wall and up it; x below zero means no windows
-    s.uniforms.see = see;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = wall; vQ = (modelMatrix * vec4(position, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; uniform vec4 see;')
+  m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; x below -2 holds a place in the props picture
+    s.uniforms.see = see; s.uniforms.atlas = atlas;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; uniform vec4 see; uniform sampler2D atlas;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${cut ? `vec3 toBall = see.xyz - cameraPosition; float along = dot(vQ - cameraPosition, toBall) / dot(toBall, toBall);
         if (along > 0. && along < .97) { float off = length(vQ - cameraPosition - toBall * along) / see.w;
           if (off < 1.15 || (off < 1.6 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard; }` : ''}
+        ${cut ? '' : `vec3 pic = texture2D(atlas, vec2(-vW.x - 2., vW.y)).rgb;
+        if (vW.x < -1.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
         if (vW.x >= 0.) {
           vec2 c = vW / vec2(2.5, 3.2), f = abs(fract(c) - vec2(.5, .55)); float px = max(fwidth(c.x), fwidth(c.y));
           float win = smoothstep(.24 + px, .24 - px, f.x) * smoothstep(.29 + px, .29 - px, f.y);

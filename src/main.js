@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, nearestWall, cityMaterial, see } from './city.js';
+import { loadCity, nearestWall, cityMaterial, see, atlas } from './city.js';
 import { Ball } from './ball.js';
+import { makeProps } from './props.js';
 import { Items, turned } from './items.js';
 import * as audio from './audio.js';
 
@@ -236,9 +237,10 @@ function begin() {
 $('play').onclick = () => { audio.start(); begin(); };
 
 (async () => {
-  city = null; const c = await loadCity();
-  scene.add(c.group, shadow); ball = new Ball(cityMaterial(false), +(params.get('d') ?? START_D)); scene.add(ball.group);
-  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true }); items = new Items(c, propMat); scene.add(items.group);
+  city = null; const [c, props] = await Promise.all([loadCity(), makeProps()]); atlas.value = props.atlas;
+  const propMat = cityMaterial(false);
+  scene.add(c.group, shadow); ball = new Ball(propMat, +(params.get('d') ?? START_D)); scene.add(ball.group);
+  items = new Items(c, propMat, props.types); scene.add(items.group);
   const [x, z] = (params.get('at') ?? '31,-262').split(',').map(Number); ball.pos.set(x, ball.d / 2, z); yaw = +(params.get('yaw') ?? 0);
   while (goal < GOALS.length && ball.d >= GOALS[goal][0]) goal++;
   city = c; $('credit').innerHTML = c.credit; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
