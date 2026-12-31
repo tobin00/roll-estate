@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, nearestWall, cityMaterial, see, atlas } from './city.js';
+import { loadCity, nearestWall, cityMaterial, see, atlas, leaves } from './city.js';
 import { Ball } from './ball.js';
-import { makeProps } from './props.js';
+import { makeProps, makeTrees } from './props.js';
 import { Items, turned } from './items.js';
 import * as audio from './audio.js';
 
@@ -11,8 +11,8 @@ const START_D = .1;
 const BITE = .72;        // you can take anything that feels smaller than this share of the ball
 // How much of a thing's bulk the ball gains: more between a bench and a house, where small things run thin.
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
-const gain = (d) => .42 + .6 * ramp(.9, 1.8, d) * (1 - ramp(10, 18, d));
-const GAIN_CITY = .3;
+const gain = (d) => .36 + .3 * ramp(.9, 1.8, d) * (1 - ramp(10, 18, d));
+const GAIN_CITY = .2;
 const top = (d) => 3.3 * d ** .74; // top speed in metres a second
 const GOALS = [[.3, 'Starter home'], [1, 'Curb appeal'], [3, 'Open house'], [10, 'Rowhouse ready'], [30, 'Zoning board alerted'], [80, 'Eminent domain'], [150, 'Monumental']];
 
@@ -78,16 +78,17 @@ function takeItem(o) {
   const t = o.t; items.take(o); at.set(o.px, t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
   ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name); audio.pop(Math.min(1, t.size / ball.d));
 }
+const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree' };
 function takeTree(t) {
   t.alive = false; at.set(t.x, t.h / 2, t.z); half.set(t.h * .25, t.h / 2, t.h * .25);
-  ball.stick(turned(items.treeData, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.pink ? 'Cherry Tree' : 'Street Tree'); audio.pop(Math.min(1, t.size / ball.d));
+  ball.stick(turned(t.type.data, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(TREE[t.type.kind]); audio.pop(Math.min(1, t.size / ball.d));
 }
 function takeBuilding(b) {
   at.set(b.cx, b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
   ball.stick(city.lift(b), at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
   got(b.name ?? (b.h < 17 && b.vol < 4000 ? 'Rowhouse' : b.h > 26 ? 'Office Block' : 'Building')); audio.crunch(b.size > ball.d * .4);
-  if (b.mark) { sold(b.name, 'Landmark acquired', 3.6); audio.fanfare(); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
-  else if (b.name && b.size > ball.d * .22) sold(b.name, 'New listing', 1.5);
+  if (b.mark) { sold(b.name, 'You rolled up a landmark', 3.6); audio.fanfare(); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
+  else if (b.name && b.size > ball.d * .22) sold(b.name, 'You rolled up', 1.5);
 }
 function bump(speed) {
   if (bumpWait > 0 || speed < top(ball.d) * .55) return;
@@ -110,12 +111,12 @@ function step(dt, inp) {
   if (dashT > 0 && dir.lengthSq() < .01) dir.set(fx, fz);
   const k = 1 - Math.exp(-dt * (dir.lengthSq() > .01 ? 3.6 : 2.2)); v.x += (dir.x * max - v.x) * k; v.z += (dir.y * max - v.z) * k;
   const n = Math.max(1, Math.ceil(Math.hypot(v.x, v.z) * dt / (d * .25))), h = dt / n;
-  for (let i = 0; i < n; i++) { ball.roll(v.x * h, v.z * h, h); touch(); }
+  for (let i = 0; i < n; i++) { const x = ball.pos.x, z = ball.pos.z; ball.roll(v.x * h, v.z * h, h); touch(); walls(x, z); }
   const [x0, z0, x1, z1] = city.box, r = ball.d / 2; ball.pos.x = Math.min(x1 - r, Math.max(x0 + r, ball.pos.x)); ball.pos.z = Math.min(z1 - r, Math.max(z0 + r, ball.pos.z));
 }
 function push(nx, nz, depth) { // out of something solid, along (nx, nz)
   ball.pos.x += nx * depth; ball.pos.z += nz * depth; const into = -(ball.vel.x * nx + ball.vel.z * nz);
-  if (into > 0) { bump(into); ball.vel.x += nx * into * 1.25; ball.vel.z += nz * into * 1.25; }
+  if (into > 0) { bump(into); const k = into > top(ball.d) * .3 ? 1.3 : 1; ball.vel.x += nx * into * k; ball.vel.z += nz * into * k; } // a hard hit bounces, a gentle one slides
 }
 const reach = (r, h) => (h >= r ? r : Math.sqrt(r * r - (r - h) * (r - h))); // how far out the ball touches something h tall
 function touch() {
@@ -134,14 +135,29 @@ function touch() {
     const l = Math.hypot(dx, dz);
     if (canTake(t.size)) { if (l < r + t.h * .06) { takeTree(t); r = ball.d / 2; } } else if (l < r + t.h * .045) push(dx / (l || 1), dz / (l || 1), r + t.h * .045 - l);
   }
-  ball.over = 0;
-  city.near(p.x, p.z, r, (b) => {
-    const m = reach(r, b.h); if (p.x < b.x0 - m || p.x > b.x1 + m || p.z < b.z0 - m || p.z > b.z1 + m) return;
-    const w = nearestWall(b, p.x, p.z); if (w.d >= m) return;
-    if (canTake(b.size)) { takeBuilding(b); r = ball.d / 2; }
-    else if (b.h < r * .55) ball.over = Math.max(ball.over, b.h * Math.min(1, (m - w.d) / m)); // low enough to roll across the roof
-    else push(-w.nx, -w.nz, m - w.d);
-  });
+}
+// Buildings are solid. Take the ones small enough, roll over the very low ones, and stay outside the rest.
+function walls(x0, z0) {
+  const p = ball.pos; let r = ball.d / 2;
+  for (let pass = 0; pass < 4; pass++) {
+    let deep = 0, nx = 0, nz = 0; ball.over = 0;
+    city.near(p.x, p.z, r, (b) => {
+      const m = reach(r, b.h); if (p.x < b.x0 - m || p.x > b.x1 + m || p.z < b.z0 - m || p.z > b.z1 + m) return;
+      const w = nearestWall(b, p.x, p.z); if (w.d >= m) return;
+      if (canTake(b.size)) { takeBuilding(b); r = ball.d / 2; }
+      else if (b.h < r * .55) ball.over = Math.max(ball.over, b.h * Math.min(1, (m - w.d) / m)); // low enough to roll across the roof
+      else if (m - w.d > deep) { deep = m - w.d; nx = w.nx; nz = w.nz; }
+    });
+    if (deep < r * 1e-3) return;
+    push(nx, nz, deep);
+  }
+  // Wedged in a corner or a gap: stay where it last fitted, unless it has just outgrown that too.
+  if (wedged(p.x, p.z) > wedged(x0, z0)) { p.x = x0; p.z = z0; ball.vel.multiplyScalar(.5); }
+}
+function wedged(x, z) {
+  const r = ball.d / 2; let deep = 0;
+  city.near(x, z, r, (b) => { if (b.h >= r * .55 && !canTake(b.size)) deep = Math.max(deep, reach(r, b.h) - nearestWall(b, x, z).d); });
+  return deep;
 }
 
 // Rolled into a back yard and grew too big to leave? Back to the nearest street with room.
@@ -174,14 +190,25 @@ function sold(name, small, t, plain) { const el = $('sold'); el.querySelector('s
 function marks() { $('marks').replaceChildren(...city.landmarks.map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : say(b.size / BITE)) : 'SOLD'; li.append(s); return li; })); }
 let shown = '', lastReady = -1;
 function hud(dt) {
+  where(dt);
   const d = ball.d, s = say(d); if (s !== shown) $('dia').textContent = shown = s;
-  while (goal < GOALS.length && d >= GOALS[goal][0]) { sold(GOALS[goal][1], `You reached ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8, true); audio.fanfare(); goal++; }
+  while (goal < GOALS.length && d >= GOALS[goal][0]) { sold(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8, true); audio.fanfare(); goal++; }
   const a = goal ? GOALS[goal - 1][0] : START_D, b = GOALS[goal]?.[0]; $('goal').textContent = b ? `Next: ${say(b).replace(/\.0+(?= )/, '')}` : 'Take the landmarks'; $('bar').style.transform = `scaleX(${b ? Math.log(d / a) / Math.log(b / a) : 1})`;
   const ready = city.landmarks.filter((l) => l.alive && canTake(l.size)).length; if (ready !== lastReady) { lastReady = ready; marks(); }
   if (gotT > 0 && (gotT -= dt) <= 0) $('got').textContent = ''; if (soldT > 0 && (soldT -= dt) <= 0) $('sold').classList.remove('on');
   $('dash').classList.toggle('wait', dashWait > 0); idle += dt; $('tow').classList.toggle('call', idle > 14);
   const el = $('arrow'); let n = null, D = 1e9; if (d > 12) for (const l of city.landmarks) if (l.alive) { const q = Math.hypot(l.cx - ball.pos.x, l.cz - ball.pos.z) + (canTake(l.size) ? 0 : 9000); if (q < D) { D = q; n = l; } }
   el.style.display = n ? 'flex' : 'none'; if (n) { const x = n.cx - ball.pos.x, z = n.cz - ball.pos.z; el.firstElementChild.style.transform = `rotate(${Math.atan2(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))}rad)`; el.lastElementChild.textContent = `${n.name}, ${Math.round(Math.hypot(x, z) / 10) * 10} m`; }
+}
+// The nearest neighbourhood and corner, checked twice a second.
+let whereT = 0, here = '';
+// "7th St SE" and "C St SE" make "7th & C St SE"
+const corner = (a, b) => { const A = a.split(' '), B = b.split(' '); while (A.length > 1 && B.length > 1 && A.at(-1) === B.at(-1)) { A.pop(); B.pop(); } return `${A.join(' ')} & ${b}`; };
+function where(dt) {
+  if ((whereT -= dt) > 0) return; whereT = .5; const { x, z } = ball.pos;
+  const close = (list) => { let best = 1e18, r; for (const o of list) { const d = (o[0] - x) ** 2 + (o[1] - z) ** 2; if (d < best) { best = d; r = o; } } return r; };
+  const c = close(city.corners), s = `${close(city.hoods)[2]}|${corner(city.streets[c[2]], city.streets[c[3]])}`; if (s === here) return;
+  here = s; const [hood, streets] = s.split('|'), el = $('where'); el.firstElementChild.textContent = hood; el.lastElementChild.textContent = streets;
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function win() { sold('The whole neighborhood', `${count.toLocaleString()} things in ${mmss(clock)}. You own`, 9); audio.fanfare(); }
@@ -223,7 +250,7 @@ function frame(now) {
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
     const fps = frames / acc; $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
-    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && ratio > .7) { ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .9) items.treeCap = 2000; } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
+    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && ratio > .7) { ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .9) items.treeCap = 2500; } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }
@@ -237,15 +264,24 @@ function begin() {
 $('play').onclick = () => { audio.start(); begin(); };
 
 (async () => {
-  city = null; const [c, props] = await Promise.all([loadCity(), makeProps()]); atlas.value = props.atlas;
-  const propMat = cityMaterial(false);
-  scene.add(c.group, shadow); ball = new Ball(propMat, +(params.get('d') ?? START_D)); scene.add(ball.group);
-  items = new Items(c, propMat, props.types); scene.add(items.group);
+  city = null; const [c, props, trees] = await Promise.all([loadCity(), makeProps(), makeTrees()]); atlas.value = props.atlas; leaves.value = trees.leaves;
+  const propMat = cityMaterial(false), leafy = cityMaterial(false, true);
+  scene.add(c.group, shadow); ball = new Ball(leafy, +(params.get('d') ?? START_D)); scene.add(ball.group);
+  items = new Items(c, propMat, leafy, props.types, trees.geos); scene.add(items.group);
   const [x, z] = (params.get('at') ?? '31,-262').split(',').map(Number); ball.pos.set(x, ball.d / 2, z); yaw = +(params.get('yaw') ?? 0);
   while (goal < GOALS.length && ball.d >= GOALS[goal][0]) goal++;
-  city = c; $('credit').innerHTML = `${c.credit}. Objects: <a href="https://huggingface.co/datasets/nvidia/simready-assets" target="_blank" rel="noopener">© NVIDIA SimReady</a>, simplified, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>`; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
+  city = c; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
   if (params.has('go')) begin();
-  // For tests: run the rules without drawing.
+  // For tests: run the rules without drawing. ram(d) drives a ball of size d hard into 60 buildings it can't take.
+  if (params.has('bot')) window.ram = (d) => {
+    const out = { runs: 0, inside: 0, jumps: 0, stuck: 0 }, big = city.buildings.filter((b) => b.alive && b.h > d && b.size > d * 1.2);
+    for (let i = 0; i < 60; i++) {
+      const b = big[(i * 7919) % big.length], a = i * 2.4, R = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + d * 3 + 2; ball.vol = d ** 3; ball.pos.set(b.cx + Math.cos(a) * R, d / 2, b.cz + Math.sin(a) * R); if (wedged(ball.pos.x, ball.pos.z) > 0) continue;
+      out.runs++; ball.vel.set(0, 0, 0); let jump = 0; const go = (x, z, sec) => { for (let t = 0; t < sec; t += 1 / 60) { yaw = Math.atan2(-x, -z); const q = ball.pos.clone(); step(1 / 60, { x: 0, y: 1, t: 0 }); jump = Math.max(jump, Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) / (top(ball.d) / 60 + ball.d * .02)); ball.vol = d ** 3; } };
+      go(b.cx - ball.pos.x, b.cz - ball.pos.z, 1 + R / top(d)); if (wedged(ball.pos.x, ball.pos.z) > d * .06) out.inside++; if (jump > 3) out.jumps++;
+      const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++;
+    } return out;
+  };
   if (params.has('bot')) window.city = c, window.ballRef = ball, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
 })().catch((e) => { console.error(e); $('play').textContent = 'The city didn’t load. Refresh to try again'; });
 requestAnimationFrame(frame);

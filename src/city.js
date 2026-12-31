@@ -1,6 +1,6 @@
 // The static world: ground, buildings and trees.
 import * as THREE from 'three';
-import { feel, makeTree } from './props.js';
+import { feel } from './props.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
@@ -98,20 +98,25 @@ function strips(roads, extra, color, kind, order) {
 // ---------- Buildings: one mesh per 400 m square, each building a known run of its index buffer ----------
 
 // see: xyz is the ball, w its radius. Buildings between the eye and the ball open up so it is never hidden.
-export const atlas = { value: null };
+export const atlas = { value: null }, leaves = { value: null };
 export const see = { value: new THREE.Vector4(0, 0, 0, 0) };
-export function cityMaterial(cut) {
+// cut: for the city itself. leafy: also draws tree cards, which are see-through between the leaves.
+export function cityMaterial(cut, leafy) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; x below -2 holds a place in the props picture
-    s.uniforms.see = see; s.uniforms.atlas = atlas;
+  m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; -2 to -3 is a place in the props picture, -4 to -5 in the trees picture
+    s.uniforms.see = see; s.uniforms.atlas = atlas; s.uniforms.leaves = leaves;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; uniform vec4 see; uniform sampler2D atlas;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; uniform vec4 see; uniform sampler2D atlas; uniform sampler2D leaves;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vW.x < -3.5) normal = normalize(vNormal);')
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${cut ? `vec3 toBall = see.xyz - cameraPosition; float along = dot(vQ - cameraPosition, toBall) / dot(toBall, toBall);
         if (along > 0. && along < .97) { float off = length(vQ - cameraPosition - toBall * along) / see.w;
           if (off < 1.15 || (off < 1.6 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard; }` : ''}
+        ${leafy ? `vec2 at = vec2(-vW.x - 4., vW.y); vec4 leaf = texture2D(leaves, at);
+        if (vW.x < -3.5) { float far = max(0., log2(max(length(dFdx(at)), length(dFdy(at))) * 2048.)); // leaves thin out as they shrink, so ask less of them
+          if (leaf.a * (1. + far * .3) < .45) discard; diffuseColor.rgb *= leaf.rgb * 1.1; }` : ''}
         ${cut ? '' : `vec3 pic = texture2D(atlas, vec2(-vW.x - 2., vW.y)).rgb;
-        if (vW.x < -1.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
+        if (vW.x < -1.5 && vW.x > -3.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
         if (vW.x >= 0.) {
           vec2 c = vW / vec2(2.5, 3.2), f = abs(fract(c) - vec2(.5, .55)); float px = max(fwidth(c.x), fwidth(c.y));
           float win = smoothstep(.24 + px, .24 - px, f.x) * smoothstep(.29 + px, .29 - px, f.y);
@@ -122,7 +127,7 @@ export function cityMaterial(cut) {
           diffuseColor.rgb *= .8 + .2 * smoothstep(0., 2.5, vW.y);
         }`);
   };
-  m.customProgramCacheKey = () => 'city' + !!cut;
+  m.customProgramCacheKey = () => 'city' + !!cut + !!leafy;
   return m;
 }
 
@@ -244,7 +249,7 @@ export async function loadCity(onProgress) {
   const shops = []; for (let i = 0; i < raw.shops.length; i += 3) shops.push({ x: raw.shops[i] / 10, z: raw.shops[i + 1] / 10, kind: raw.shopKinds[raw.shops[i + 2]] });
 
   return {
-    group, chunks, buildings: list, near, buildingAt, inPark, inWater: (x, z) => inWater(x, z) && !inIsland(x, z), roadsIn, trees, treeGrid, treeGeo: makeTree(), shops, credit: raw.credit,
+    group, chunks, buildings: list, near, buildingAt, inPark, inWater: (x, z) => inWater(x, z) && !inIsland(x, z), roadsIn, trees, treeGrid, shops, credit: raw.credit, streets: raw.streets, hoods: raw.hoods, corners: Array.from({ length: raw.corners.length / 4 }, (_, i) => raw.corners.slice(i * 4, i * 4 + 4)),
     box: raw.box, landmarks: raw.landmarks.map((l) => list.find((b) => b.id === l.id)),
     // Take a building off the map and hand back its triangles, centred on its own middle.
     lift(b) {
@@ -264,7 +269,7 @@ export async function loadCity(onProgress) {
   };
 }
 
-// Nearest wall of a building to a point: returns { d, nx, nz } with d negative when the point is inside.
+// Nearest wall of a building to a point: returns { d, nx, nz }: d is negative when the point is inside, and (nx, nz) is the way out.
 const best = { d: 0, nx: 0, nz: 0 };
 export function nearestWall(b, x, z) {
   let D = 1e9, qx = 0, qz = 0, inside = false;

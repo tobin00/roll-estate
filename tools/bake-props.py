@@ -4,9 +4,9 @@
     python tools/bake-props.py            # downloads to .cache/simready, writes public/data
 
 Each object is cut down to a few hundred triangles, given a fresh unwrap, and its real colour
-textures are baked on to one 256 px tile of a shared 3072 px picture. Sizes are NVIDIA's.
+textures are baked on to one 256 px tile of a shared 3584 px picture. Sizes are NVIDIA's.
 """
-import glob, json, os, re, subprocess, sys, urllib.request
+import base64, glob, gzip, hashlib, json, os, re, subprocess, sys, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import meshoptimizer, numpy as np, xatlas
 from PIL import Image
@@ -17,7 +17,7 @@ Image.MAX_IMAGE_PIXELS = None
 REPO = 'https://huggingface.co/datasets/nvidia/simready-assets/resolve/main/'
 API = 'https://huggingface.co/api/datasets/nvidia/simready-assets/tree/main/'
 CACHE = sys.argv[1] if len(sys.argv) > 1 else '.cache/simready'
-TILE, SIDE, SAMPLES = 256, 12, 260_000
+TILE, SIDE, SAMPLES = 256, 14, 260_000
 
 # key: (object, triangles)
 PICKS = {
@@ -105,6 +105,69 @@ PICKS = {
     'handtruck': ('handTruck_convertible_steel_red_a01', 1000),
     'bucket': ('cleaning_bucket_painted_a01', 320),
     'bigfan': ('ventilation_ceilingFan_hvls_a01', 900),
+    # Everyday things NVIDIA does not have, from Objaverse (each one's author is in public/credits.html) and Microsoft Rocketbox
+    'compact': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'turn': 180, 'calm': 0.45, 'only': '^Compact|^Wheel_C', 'long': 3.9, 'align': 1}),
+    'coupe': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'turn': 180, 'calm': 0.45, 'only': '^Coupe|^Wheel_F', 'long': 4.5, 'align': 1}),
+    'hatch': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'calm': 0.45, 'only': '^Hatchback|^Wheel_B', 'long': 4.2, 'align': 1}),
+    'minivan': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'calm': 0.45, 'only': '^minivan|^Wheel_D', 'long': 4.9, 'align': 1}),
+    'offroad': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'only': '^Offroad|^Wheel_G', 'long': 4.4, 'align': 1}),
+    'pickup': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'calm': 0.45, 'only': r'^Pickup|^Wheel_E\S* Wheel_3', 'long': 5.3, 'align': 1}),
+    'sedan': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'calm': 0.45, 'only': r'^Sedan|^Wheel_A\S* Wheel_4', 'long': 4.6, 'align': 1}),
+    'suv': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'only': r'^SUV|^Wheel_E\S* (Wheel_6|Body_7)', 'long': 5.0, 'align': 1}),
+    'wagon': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'calm': 0.45, 'only': r'^Wagon|^Wheel_A\S* Wheel_7', 'long': 4.8, 'align': 1}),
+    'police': ('9f30d360cee343efb5a441978ddb57bd', 1900, {'long': 5.4, 'align': 1}),
+    'citybus': ('dd99ebfc07e54d4fa674fd07b4bbef92', 1500, {'long': 12.2, 'align': 1}),
+    'school': ('21b7e85f54024a6888bb168f21bbb2e1', 2600, {'turn': 180, 'long': 10.5, 'align': 1}),
+    'ambulance': ('1061168f9ec345db81cffb81c17f3649', 1700, {'long': 6.6, 'align': 1, 'skip': 'BASE'}),
+    'taxi': ('d4c035d5857f4b49baf2ee27f7051a16', 2200, {'turn': 180, 'calm': 0.45, 'long': 5.4, 'align': 1}),
+    'smaland': ('000b76f2b03e44e8ab44e1a1614be0f4', 1700, {'turn': 180, 'long': 4.8, 'align': 1}),
+    'decker': ('2f2a6a6f30f64fc38fca1c662903b591', 1600, {'long': 11, 'align': 1}),
+    'icecream': ('57ba94f1def5409d8588a15d497e1368', 2200, {'long': 6.2, 'align': 1}),
+    'food': ('ea0bfe0e409843c887dbf9f7a0634bfb', 2000, {'turn': 180, 'long': 6.6, 'align': 1}),
+    'stall': ('6bb15dc7056241bfac6ee747fc866e45', 2200, {'long': 3.2, 'align': 1}),
+    'golfcart': ('5fd13a5303af4f3bbbba993dad35f788', 1500, {'turn': 180, 'long': 2.5, 'align': 1}),
+    'parkbench': ('2ee2bc87756d4bf0932d83ab860ddb8f', 700, {'long': 1.8, 'align': 1}),
+    'balloon': ('a0fe31afa2274bd78a13bbbf06f30aaa', 900, {'tall': 22, 'skip': 'Icosphere'}),
+    'crane': ('49851dc7a51b43bda6aea06856c26a85', 1500, {'tall': 42}),
+    'newsbox': ('e4dd34bb4e384dee82d80889fa3742b9', 400, {'tall': 1.2}),
+    'tennis': ('edc344dcc65440ea97b5eae84f1957a4', 200, {'long': 0.067}),
+    'cap': ('3199fc3d6aa745fdbbdb153a4bddc903', 300, {'long': 0.03, 'flat': 1}),
+    'cherry': ('8e076ba031bb4969930dc8e49d35668d', 340, {'tall': 0.055}),
+    'acorn': ('94bf085f6b5344afb18e45eb8fca5e85', 320, {'tall': 0.028}),
+    'hydrant': ('d012d05e8bca49928a2944e043d93fb7', 700, {'tall': 0.8}),
+    'lamp': ('f65611997883426bb7c56336b8fd4c36', 700, {'tall': 4.2}),
+    'mailbox': ('5e502c286bac462cbe2f8b37c351c1dc', 800, {'tall': 1.35}),
+    'meter': ('d039718acc6842cc9ae40de0740716b4', 500, {'tall': 1.45}),
+    'stop': ('1c5c3ebc16d5492a86296001de744791', 300, {'turn': 90, 'tall': 2.7}),
+    'signal': ('30f361478c8143fbb463dcf9b2a0cb61', 700, {'tall': 4}),
+    'heli': ('91366449ce6842f784748a914e29d641', 2400, {'long': 13, 'align': 1}),
+    'teddy': ('1b99b250bced4666b709b6d911f1f152', 600, {'tall': 0.36}),
+    'football': ('77e549b22dee48b3b7a5841e88ffbc67', 320, {'long': 0.28, 'align': 1}),
+    'pizza': ('2ee2003561cd42789f6346ed1b65b2ef', 300, {'long': 0.3}),
+    'pigeon': ('e3ee02557a7d43a59ac030f5292aa2d3', 700, {'long': 0.33, 'align': 1}),
+    'squirrel': ('663b8b4d986844d388c680becbfd1f42', 700, {'turn': 180, 'long': 0.28, 'align': 1}),
+    'rat': ('2943470a34b049a78e05898a920c1dd2', 700, {'turn': 180, 'long': 0.38, 'align': 1, 'skip': 'Icosphere'}),
+    'cat': ('a503ae2a7bdd43ada7f3bea3ae0a523f', 900, {'long': 0.62, 'align': 1}),
+    'crab': ('fdebdabc9fa24f518d19d1240ccba7a0', 800, {'long': 0.22}),
+    'p1': ('Assets/Avatars/Adults/Female_Adult_01/Export/Female_Adult_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.22}),
+    'p2': ('Assets/Avatars/Adults/Female_Adult_03/Export/Female_Adult_03.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.47}),
+    'p3': ('Assets/Avatars/Adults/Female_Adult_12/Export/Female_Adult_12.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.72}),
+    'p4': ('Assets/Avatars/Adults/Male_Adult_06/Export/Male_Adult_06.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.95}),
+    'p5': ('Assets/Avatars/Adults/Male_Adult_10/Export/Male_Adult_10.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.22}),
+    'p6': ('Assets/Avatars/Adults/Male_Adult_18/Export/Male_Adult_18.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.47}),
+    'p7': ('Assets/Avatars/Adults/Male_Adult_13/Export/Male_Adult_13.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.72}),
+    'staffer': ('Assets/Avatars/Professions/Business_Female_01/Export/Business_Female_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.95}),
+    'lobbyist': ('Assets/Avatars/Professions/Business_Male_01/Export/Business_Male_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.22}),
+    'jogger': ('Assets/Avatars/Professions/Sports_Female_02/Export/Sports_Female_02.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.47}),
+    'runner': ('Assets/Avatars/Professions/Sports_Male_04/Export/Sports_Male_04.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.72}),
+    'courier': ('Assets/Avatars/Professions/Delivery_Male_01/Export/Delivery_Male_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.95}),
+    'builder': ('Assets/Avatars/Professions/Construction_Male_01/Export/Construction_Male_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx', 'at': 0.22}),
+    'nurse': ('Assets/Avatars/Professions/Medical_Female_01/Export/Medical_Female_01.fbx', 1300, {'turn': 90, 'walk': 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx', 'at': 0.47}),
+    'beagle': ('Assets/Animals/Dog_Beagle_01/Export/Dog_Beagle_01.fbx', 900, {'turn': 90, 'long': 0.75}),
+    'shepherd': ('Assets/Animals/Dog_GermanShepard_01/Export/Dog_GermanShepard_01.fbx', 1000, {'turn': 90, 'long': 1.1}),
+    'sparrow': ('Assets/Animals/Bird_Sparrow_01/Export/Bird_Sparrow_01.fbx', 400, {'turn': 90, 'long': 0.16}),
+    'mallard': ('Assets/Animals/Bird_Duck_Male_01/Export/Bird_Duck_Male_01.fbx', 600, {'turn': 90, 'long': 0.55}),
+    'goose': ('Assets/Animals/Bird_Goose_Grey_01/Export/Bird_Goose_Grey_01.fbx', 700, {'turn': 90, 'long': 0.8}),
 }
 assert len(PICKS) <= SIDE * SIDE
 
@@ -135,8 +198,8 @@ pics = {}
 def picture(path):
     if path not in pics:
         im = Image.open(path)
-        if max(im.size) > 1024: im = im.resize((1024 * im.width // max(im.size), 1024 * im.height // max(im.size)), Image.BOX) if im.mode != 'P' else im.convert('RGB').resize((1024, 1024), Image.BOX)
-        pics[path] = np.asarray(im.convert('RGB'), np.float32) / 255
+        if max(im.size) > 1024: im = im.resize((1024 * im.width // max(im.size), 1024 * im.height // max(im.size)), Image.BOX) if im.mode != 'P' else im.convert('RGBA').resize((1024, 1024), Image.BOX)
+        pics[path] = np.asarray(im.convert('RGBA'), np.float32) / 255
     return pics[path]
 
 
@@ -158,7 +221,50 @@ def surface(prim, folder):
     return col, tex, scale, tint
 
 
-def load(a):
+ROCKET = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/'
+OBJAVERSE = 'https://huggingface.co/datasets/allenai/objaverse/resolve/main/'
+
+
+def grab(url, f):
+    if not os.path.exists(f):
+        os.makedirs(os.path.dirname(f), exist_ok=True); subprocess.run(['curl', '-sSfL', '--retry', '4', '-m', '600', '-o', f + '.part', url], check=True); os.rename(f + '.part', f)
+    return f
+
+
+def fetch(a, o):
+    """Models from elsewhere: a Rocketbox path, or an Objaverse id."""
+    if a.startswith('Assets/'):
+        f = grab(ROCKET + a, f'{CACHE}/rocketbox/{a}'); folder = os.path.dirname(os.path.dirname(a)) + '/Textures/'
+        for t in {t.decode() for t in re.findall(rb'[\w-]+_colou?r[\w-]*\.tga', open(f, 'rb').read())}: # the file names its pictures
+            try: grab(ROCKET + folder + t, f'{CACHE}/rocketbox/{folder}{t}')
+            except subprocess.CalledProcessError: pass
+        if 'walk' in o: grab(ROCKET + o['walk'], f'{CACHE}/rocketbox/' + o['walk'])
+        return f
+    paths = grab(OBJAVERSE + 'object-paths.json.gz', f'{CACHE}/objaverse/object-paths.json.gz')
+    if a not in fetch.paths: fetch.paths.update(json.load(gzip.open(paths)))
+    return grab(OBJAVERSE + fetch.paths[a], f'{CACHE}/objaverse/{a}.glb')
+fetch.paths = {}
+
+
+def load_blender(a, o):
+    f = fetch(a, o); tag = hashlib.md5((a + json.dumps({k: v for k, v in o.items() if k in ('only', 'skip', 'walk', 'at')}, sort_keys=True)).encode()).hexdigest()[:16]; out = f'{CACHE}/blend/{tag}.npz'
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True); q = {k: o[k] for k in ('only', 'skip', 'at') if k in o}
+        if 'walk' in o: q['walk'] = f'{CACHE}/rocketbox/' + o['walk']
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'from-blender.py'), f, out, json.dumps(q)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    d = np.load(out); V = d['V'][:, [0, 2, 1]] * [1, 1, -1]; T = d['T']; used = np.unique(T); P = V[used]
+    if o.get('align'): # turn it so its length runs along x
+        best = min(np.linspace(0, np.pi, 180, False), key=lambda r: np.ptp(P[:, 0] * np.cos(r) + P[:, 2] * np.sin(r)) * np.ptp(P[:, 2] * np.cos(r) - P[:, 0] * np.sin(r)))
+        spin = lambda r, V=V: V @ np.array([[np.cos(r), 0, -np.sin(r)], [0, 1, 0], [np.sin(r), 0, np.cos(r)]])
+        V = spin(best)
+        if np.ptp(V[used, 0]) < np.ptp(V[used, 2]): V = spin(best + np.pi / 2)
+    r = np.radians(o.get('turn', 0)); V = V @ np.array([[np.cos(r), 0, -np.sin(r)], [0, 1, 0], [np.sin(r), 0, np.cos(r)]])
+    ext = np.ptp(V[used], axis=0); k = o['tall'] / ext[1] if 'tall' in o else o['long'] / max(ext[0], ext[2]) if 'long' in o else 1
+    return V * k, T, d['U'], d['F'], [(np.array(t, np.float32) ** (1 / 2.2), str(f) or None, (1, 1), np.array(t, np.float32) ** (1 / 2.2) if f else np.ones(3, np.float32)) for f, t in zip(d['files'], d['tints'])]
+
+
+def load(a, o):
+    if o: return load_blender(a, o)
     root = [f for f in glob.glob(f'{CACHE}/{a}/simready_usd/*.usd*')][0]
     st = Usd.Stage.Open(root)
     unit, zup = UsdGeom.GetStageMetersPerUnit(st), UsdGeom.GetStageUpAxis(st) == 'Z'
@@ -213,15 +319,15 @@ def simplify(v, t, target):
     return v[used], t.reshape(-1, 3)
 
 
-def bake(a, target):
+def bake(a, target, o):
     pics.clear()
-    V, T, U, F, mats = load(a)
+    V, T, U, F, mats = load(a, o)
     lo, hi = V[T.ravel()].min(0), V[T.ravel()].max(0)
     V = V - [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; size = hi - lo; big = size.max()
     # Dense coloured points on the original surface
     A, B, C = (V[T[:, i]] for i in range(3)); N = np.cross(B - A, C - A); area = np.linalg.norm(N, axis=1); N /= np.maximum(area, 1e-20)[:, None]
     rng = np.random.default_rng(1); f = rng.choice(len(T), SAMPLES, p=area / area.sum()); r = rng.random((SAMPLES, 2)); r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]
-    w = np.c_[1 - r.sum(1), r]; P = np.einsum('ij,ijk->ik', w, V[T[f]]); uv = np.einsum('ij,ijk->ik', w, U[f]); K = np.zeros((SAMPLES, 3), np.float32)
+    w = np.c_[1 - r.sum(1), r]; P = np.einsum('ij,ijk->ik', w, V[T[f]]); uv = np.einsum('ij,ijk->ik', w, U[f]); K = np.ones((SAMPLES, 4), np.float32)
     for i, (col, tex, sc, tint) in enumerate(mats):
         s = F[f] == i
         if not s.any(): continue
@@ -229,10 +335,14 @@ def bake(a, target):
             q = uv[s] * sc; tile = 1001 + np.floor(q[:, 0]).astype(int).clip(0, 9) + 10 * np.floor(q[:, 1]).astype(int).clip(0) # one picture may be split over numbered files
             for n in np.unique(tile) if '<UDIM>' in tex else [0]:
                 path = tex.replace('<UDIM>', str(n)); h = tile == n if n else np.ones(len(q), bool)
-                if not os.path.exists(path): K[np.nonzero(s)[0][h]] = col; continue
+                if not os.path.exists(path): K[np.nonzero(s)[0][h]] = [*col, 1]; continue
                 im = picture(path); K[np.nonzero(s)[0][h]] = im[((1 - q[h, 1] % 1) * im.shape[0]).astype(int) % im.shape[0], ((q[h, 0] % 1) * im.shape[1]).astype(int) % im.shape[1]]
-        else: K[s] = col
-        K[s] *= tint
+        else: K[s, :3] = col
+        K[s, :3] *= tint
+    if K[:, 3].min() < .3: # hair and glass cards: leave out what is see-through
+        n = np.bincount(f, minlength=len(T)); clear = (np.bincount(f, K[:, 3], minlength=len(T)) < .35 * n) & (n > 0); keep = K[:, 3] > .35; T = T[~clear]; back = np.cumsum(~clear) - 1; A, B, C = A[~clear], B[~clear], C[~clear]; keep &= ~clear[f]; P, K, f = P[keep], K[keep], back[f[keep]]; N = N[~clear]
+    K = K[:, :3]
+    if o.get('calm'): K = K * (1 - o['calm']) + (K @ np.array([.3, .59, .11], np.float32))[:, None] * o['calm'] # quieter paint
     # Drop what is hidden inside, then make do with fewer triangles
     see = outside(P, P, big); hid = ~(outside(P, A * .34 + B * .33 + C * .33, big) | outside(P, A, big) | outside(P, B, big)); T = T[~hid]; P, K, f = P[see], K[see], f[see]
     _, first, inv = np.unique(np.round(V / big * 20000).astype(int), axis=0, return_index=True, return_inverse=True); v = V[first]; t = inv.ravel()[T]
@@ -266,28 +376,30 @@ def bake(a, target):
     return v, n, px / TILE, t, tile, size
 
 
-def baked(a, target): # keeps finished objects, so adding one is quick. Delete the cache after changing bake()
-    f = f'{CACHE}/{a}-{target}.npz'
-    if not os.path.exists(f): np.savez_compressed(f, *bake(a, target))
+def baked(a, target, o): # keeps finished objects, so adding one is quick. Delete the cache after changing bake()
+    f = f"{CACHE}/{re.sub(chr(92) + 'W+', '-', a)}-{target}{hashlib.md5(json.dumps(o, sort_keys=True).encode()).hexdigest()[:8] if o else ''}.npz"
+    if not os.path.exists(f): np.savez_compressed(f, *bake(a, target, o))
     return list(np.load(f).values())
 
 
 def main():
-    every = None
-    for k, (a, n) in list(PICKS.items()):
+    every, OTHER = None, {k for k, v in PICKS.items() if len(v) > 2}
+    for k in OTHER: fetch(PICKS[k][0], PICKS[k][2])
+    for k, (a, n, *_) in list(PICKS.items()):
+        if k in OTHER: continue
         if not re.search(r'_[a-z]\d+$', a):
             every = every or names(); PICKS[k] = (a if a in every else sorted(x for x in every if re.fullmatch(re.escape(a) + r'_[a-z]\d+', x))[0], n)
-    with ThreadPoolExecutor(6) as ex: list(ex.map(download, [a for a, _ in PICKS.values()]))
+    with ThreadPoolExecutor(6) as ex: list(ex.map(download, [v[0] for k, v in PICKS.items() if k not in OTHER]))
     atlas, blob, items = np.zeros((TILE * SIDE, TILE * SIDE, 3), np.float32), b'', []
-    pool = ProcessPoolExecutor(4, max_tasks_per_child=4); done = pool.map(baked, *zip(*PICKS.values()))
-    for i, ((k, (a, n)), (v, nor, uv, t, tile, size)) in enumerate(zip(PICKS.items(), done)):
+    pool = ProcessPoolExecutor(4, max_tasks_per_child=4); done = pool.map(baked, *zip(*[(v + ({},))[:3] for v in PICKS.values()]))
+    for i, ((k, (a, n)), (v, nor, uv, t, tile, size)) in enumerate(zip([(k, v[:2]) for k, v in PICKS.items()], done)):
         r, c = divmod(i, SIDE); atlas[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE] = tile
         q = np.maximum(size, 1e-6); u = (uv + [c, r]) / SIDE
         items.append({'key': k, 'asset': a, 'size': [round(float(x), 4) for x in size], 'at': len(blob), 'v': len(v), 't': len(t)})
         blob += np.round((v / q + [.5, 0, .5]).clip(0, 1) * 65535).astype('<u2').tobytes() + np.round(u * 65535).astype('<u2').tobytes() + t.astype('<u2').tobytes() + np.round(nor * 127).astype('i1').tobytes(); blob += b'\0' * (-len(blob) % 2)
         print(f'{k:13}{a:48}{len(t):5} tris  ' + ' x '.join(f'{x:.2f}' for x in size), flush=True)
     Image.fromarray((atlas.clip(0, 1) * 255).astype(np.uint8)).save('public/data/props.webp', quality=88, method=6)
-    open('public/data/props.bin', 'wb').write(blob); json.dump(items, open('public/data/props.json', 'w'), separators=(',', ':'))
+    json.dump({'base64': base64.b64encode(blob).decode()}, open('public/data/shapes.json', 'w')); json.dump(items, open('public/data/props.json', 'w'), separators=(',', ':'))
     print(len(blob) // 1024, 'KB shapes', os.path.getsize('public/data/props.webp') // 1024, 'KB picture')
 
 

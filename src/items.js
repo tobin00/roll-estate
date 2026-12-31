@@ -10,7 +10,7 @@ const CAP = 420;
 function rng(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export class Items {
-  constructor(city, mat, types) {
+  constructor(city, mat, leafy, types, trees) {
     this.city = city; this.group = new THREE.Group(); this.bands = []; this.time = 0; this.live = 0;
     this.types = types;
     for (const t of this.types) {
@@ -23,13 +23,13 @@ export class Items {
     this.bands = this.bands.filter(Boolean);
     this.shopGrid = new Map();
     for (const s of city.shops) { const k = key(Math.floor(s.x / 30), Math.floor(s.z / 30)), a = this.shopGrid.get(k); a ? a.push(s.kind) : this.shopGrid.set(k, [s.kind]); }
-    this.treeMesh = new THREE.InstancedMesh(city.treeGeo, mat, 5000); this.treeMesh.frustumCulled = false; this.treeMesh.matrixAutoUpdate = false;
-    this.treeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.treeMesh.setColorAt(0, new THREE.Color()); this.treeMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    this.group.add(this.treeMesh);
-    this.nearTrees = []; this.treeAt = null; this.treeCap = 5000;
-    this.treeData = asData({ geo: city.treeGeo });
-    const greens = ['#6fb85a', '#86c763', '#5ea860', '#9ccf66'].map((c) => new THREE.Color(c)), pinks = ['#ffb3cc', '#ff9fc0', '#ffc9da'].map((c) => new THREE.Color(c));
-    for (const t of city.trees) t.color = t.pink ? pinks[t.i % 3] : greens[t.i % 4];
+    this.trees = trees.map(({ kind, geo }) => { // one instanced mesh per kind
+      const m = new THREE.InstancedMesh(geo, leafy, 3000); m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return { kind, mesh: m, data: asData({ geo }) };
+    });
+    this.nearTrees = []; this.treeAt = null; this.treeCap = 6000;
+    const cherry = this.trees.find((t) => t.kind === 'cherry'), green = this.trees.filter((t) => t !== cherry), shade = ['#ffffff', '#e4ecd2', '#f3f0d8', '#d6e6cf', '#fbf3dc'].map((c) => new THREE.Color(c));
+    for (const t of city.trees) { t.type = t.pink ? cherry : green[(t.i * 7 + (t.i >> 5)) % green.length]; t.color = shade[t.i % (t.pink ? 1 : 5)]; }
   }
 
   fill(band, i, j) {
@@ -118,15 +118,14 @@ export class Items {
       }
     }
     for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
-    const tm = this.treeMesh, A = tm.instanceMatrix.array, K = tm.instanceColor.array; let n = 0;
+    let n = 0; for (const k of this.trees) k.mesh.count = 0;
     for (const t of this.nearTrees) {
-      if (n >= this.treeCap) break; if (!t.alive) continue;
+      if (n >= this.treeCap) break; const m = t.type.mesh; if (!t.alive || m.count >= 3000) continue;
       const vx = t.x - cam.x, vz = t.z - cam.z, l = Math.hypot(vx, vz); if (l > t.h * 2 && vx * dir.x + vz * dir.z < cosHalf * l) continue;
       const far = Math.hypot(t.x - x, t.z - z) / this.treeR; if (far > 1) continue;
-      write(A, n * 16, t.x, 0, t.z, t.i, t.h * (far > .85 ? (1 - far) / .15 : 1)); t.color.toArray(K, n * 3); n++;
+      write(m.instanceMatrix.array, m.count * 16, t.x, 0, t.z, t.i, t.h * (far > .85 ? (1 - far) / .15 : 1)); t.color.toArray(m.instanceColor.array, m.count * 3); m.count++; n++;
     }
-    tm.count = n; tm.visible = n > 0;
-    for (const a of [tm.instanceMatrix, tm.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+    for (const { mesh: m } of this.trees) { m.visible = m.count > 0; for (const a of [m.instanceMatrix, m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } }
     this.live += n;
   }
 }

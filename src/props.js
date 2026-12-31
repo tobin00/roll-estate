@@ -1,6 +1,6 @@
-// Everything small you can roll up, at its real size in metres, standing on y = 0. Two thirds are
-// real NVIDIA SimReady objects, shrunk by tools/bake-props.py. The rest are built here from a few
-// primitives: mostly the living and the local, which that library doesn't have.
+// Everything small you can roll up, at its real size in metres, standing on y = 0 and facing +x.
+// Nearly all are real models, shrunk by tools/bake-props.py. The few built here from primitives are
+// local jokes that no library has.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -22,93 +22,21 @@ function part(geo, color, [x = 0, y = 0, z = 0] = [], [rx = 0, ry = 0, rz = 0] =
 const box = (c, w, h, d, p, r) => part(new THREE.BoxGeometry(w, h, d), c, p, r);
 const cyl = (c, r1, r2, h, p, r, n = 8) => part(new THREE.CylinderGeometry(r1, r2, h, n), c, p, r);
 const ball = (c, r, p, s, d = 1) => part(new THREE.IcosahedronGeometry(r, d), c, p, undefined, s);
-const cone = (c, r, h, p, rot, n = 8) => part(new THREE.ConeGeometry(r, h, n), c, p, rot);
-const tor = (c, r, t, p, rot, n = 10) => part(new THREE.TorusGeometry(r, t, 5, n), c, p, rot);
-const wheel = (r, w, p) => cyl('#26262e', r, r, w, p, [PI / 2, 0, 0], 10);
 
-const person = (shirt, legs, skin, hair) => () => [
-  box(legs, .15, .82, .17, [0, .41, .1]), box(legs, .15, .82, .17, [0, .41, -.1]),
-  box(shirt, .26, .6, .44, [0, 1.12, 0]), box(shirt, .13, .55, .12, [.04, 1.12, .3], [0, 0, .25]), box(shirt, .13, .55, .12, [-.04, 1.12, -.3], [0, 0, -.25]),
-  ball(skin, .145, [0, 1.58, 0]), ball(hair, .155, [-.03, 1.64, 0], [1, .75, 1]),
-];
-const dog = (c, d) => () => [
-  box(c, .5, .24, .2, [0, .38, 0]), box(c, .22, .2, .19, [.32, .56, 0]), box(d, .12, .1, .11, [.47, .52, 0]),
-  ...[[.2, .07], [.2, -.07], [-.2, .07], [-.2, -.07]].map(([x, z]) => box(d, .07, .28, .07, [x, .14, z])),
-  box(d, .06, .12, .05, [.28, .69, .07]), box(d, .06, .12, .05, [.28, .69, -.07]), box(c, .22, .05, .05, [-.33, .53, 0], [0, 0, -.7]),
-];
-const car = (c, taxi) => () => [
-  box(c, 4.3, .62, 1.75, [0, .62, 0]), box('#a9d3e6', 2.2, .55, 1.55, [-.15, 1.18, 0]), box(c, 1.9, .08, 1.5, [-.15, 1.48, 0]),
-  ...[[1.35, .8], [1.35, -.8], [-1.35, .8], [-1.35, -.8]].map(([x, z]) => wheel(.33, .22, [x, .33, z])),
-  box('#fff6cf', .06, .16, .35, [2.16, .72, .55]), box('#fff6cf', .06, .16, .35, [2.16, .72, -.55]),
-  box('#d8383f', .06, .14, .35, [-2.16, .74, .55]), box('#d8383f', .06, .14, .35, [-2.16, .74, -.55]),
-  ...(taxi ? [box('#ffffff', .3, .18, .7, [-.15, 1.6, 0])] : []),
-];
-const bus = (c, stripe, h = 3) => () => [
-  box(c, 11.4, h - .5, 2.5, [0, h / 2 + .3, 0]), box('#8fc4dd', 10.4, .95, 2.54, [-.2, h * .66 + .1, 0]), box(stripe, 11.44, .28, 2.56, [0, 1.05, 0]),
-  box('#8fc4dd', .06, 1.3, 2.2, [5.7, h * .62, 0]),
-  ...[[3.8, 1.15], [3.8, -1.15], [-3.6, 1.15], [-3.6, -1.15]].map(([x, z]) => wheel(.5, .3, [x, .5, z])),
-];
-const truck = (c, awn) => () => [
-  box(c, 4.6, 2.3, 2.2, [-.8, 1.7, 0]), box(c, 1.5, 1.6, 2.1, [2.2, 1.3, 0]), box('#a9d3e6', .06, .75, 1.8, [2.96, 1.65, 0]),
-  box('#3b3b46', 2.4, .9, .06, [-.8, 1.95, 1.11]), box(awn, 2.7, .08, .9, [-.8, 2.6, 1.5], [.35, 0, 0]), box('#f3e7cf', 2.5, .07, .4, [-.8, 1.45, 1.28]),
-  ...[[1.9, .95], [1.9, -.95], [-2.2, .95], [-2.2, -.95]].map(([x, z]) => wheel(.42, .28, [x, .42, z])),
-  cone('#f5b83d', .38, .8, [-1.6, 3.2, 0]), ball('#ff8fa8', .42, [-1.6, 3.75, 0]),
-];
 
 // where: any, walk (off the road), road (parked at the kerb), park. mv: metres per second it wanders at.
 // shop: the kinds of shop whose doorstep it piles up on. n: how often it turns up.
 const T = {
-  // Pocket change
   penny: ['Lucky Penny', () => [cyl('#c9793f', .0095, .0095, .003, [0, .0015, 0], undefined, 10)]],
-  cap: ['Bottle Cap', () => [cyl('#e2443f', .013, .016, .007, [0, .0035, 0], undefined, 9)], { shop: 'bar pub nightclub' }],
-  acorn: ['Acorn', () => [ball('#b9793e', .011, [0, .012, 0], [1, 1.25, 1], 0), cyl('#6d4a2c', .008, .013, .009, [0, .024, 0])], { where: 'park' }],
-  cherry: ['Cherry', () => [ball('#d3213f', .012, [0, .012, 0]), ball('#d3213f', .012, [.022, .012, .008]), box('#4f8f3a', .002, .03, .002, [.006, .034, .002], [0, 0, -.35])]],
-  // Snacks
   pin: ['Campaign Button', () => [cyl('#3566c9', .028, .03, .006, [0, .003, 0], undefined, 14), cyl('#ffffff', .018, .018, .007, [0, .004, 0]), box('#e2443f', .034, .0085, .009, [0, .0045, 0])], { n: 1.5 }],
   farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])]],
-  tennis: ['Tennis Ball', () => [ball('#d2e63c', .033, [0, .033, 0])], { where: 'park' }],
-  pizza: ['Jumbo Slice', () => [part(new THREE.CylinderGeometry(.3, .3, .015, 3, 1, false, 0, .8), '#f2b84b', [0, .0075, 0]), ball('#c8372d', .03, [.06, .015, .12], [1, .25, 1]), ball('#c8372d', .03, [.1, .015, .2], [1, .25, 1])], { shop: 'fast_food' }],
-  // Market stall
-  crab: ['Blue Crab', () => [ball('#4f8fc4', .075, [0, .05, 0], [.75, .4, 1.15]), ...[1, -1].flatMap((s) => [box('#4f8fc4', .1, .02, .025, [.06, .05, .1 * s], [0, .5 * s, 0]), ball('#e8663f', .028, [.12, .055, .11 * s], [1.3, .6, .8], 0), ...[0, 1, 2].map((i) => box('#3f79aa', .015, .015, .09, [-.05 + i * .035, .03, .11 * s], [.4 * s, 0, 0]))])], { shop: 'seafood restaurant', mv: .15 }],
-  pigeon: ['Pigeon', () => [ball('#8d95a8', .085, [0, .13, 0], [1.4, .9, .9]), ball('#5f7f86', .045, [.12, .22, 0]), cone('#f0a03c', .012, .035, [.17, .22, 0], [0, 0, -PI / 2], 4), box('#6d7488', .1, .02, .07, [-.15, .14, 0]), box('#e0705a', .01, .07, .01, [0, .035, .025]), box('#e0705a', .01, .07, .01, [0, .035, -.025])], { mv: .3, n: 2 }],
-  rat: ['Alley Rat', () => [ball('#7c6f6a', .06, [0, .055, 0], [1.6, .9, .9]), cone('#7c6f6a', .035, .08, [.12, .055, 0], [0, 0, -PI / 2], 6), ball('#f2a9a4', .018, [.07, .1, .03], undefined, 0), ball('#f2a9a4', .018, [.07, .1, -.03], undefined, 0), box('#f2a9a4', .16, .01, .01, [-.16, .04, 0])], { mv: .9 }],
-  squirrel: ['Squirrel', () => [ball('#a9744a', .06, [0, .08, 0], [1.1, 1.25, .9]), ball('#a9744a', .042, [.06, .18, 0]), ball('#c89468', .065, [-.09, .16, 0], [.7, 1.6, .7])], { where: 'park', mv: .7, n: 1.6 }],
-  football: ['Football', () => [ball('#8a4a2b', .09, [0, .09, 0], [1.6, 1, 1]), box('#ffffff', .1, .01, .015, [0, .18, 0])], { where: 'park' }],
-  teddy: ['Lost Teddy', () => [ball('#c08a55', .1, [0, .1, 0]), ball('#c08a55', .08, [0, .25, 0]), ball('#e4c094', .035, [.07, .235, 0], undefined, 0), ...[1, -1].flatMap((s) => [ball('#c08a55', .03, [0, .32, .055 * s], undefined, 0), ball('#c08a55', .04, [.05, .14, .1 * s], undefined, 0), ball('#c08a55', .045, [.09, .04, .06 * s], undefined, 0)])], { shop: 'gift toys' }],
-  // Sidewalk
-  cat: ['Rowhouse Cat', () => [box('#f0a24a', .34, .16, .14, [0, .22, 0]), ball('#f0a24a', .085, [.21, .33, 0]), cone('#f0a24a', .03, .06, [.2, .42, .045], undefined, 4), cone('#f0a24a', .03, .06, [.2, .42, -.045], undefined, 4), box('#ffffff', .04, .16, .04, [.13, .08, .04]), box('#ffffff', .04, .16, .04, [.13, .08, -.04]), box('#ffffff', .04, .16, .04, [-.13, .08, .04]), box('#ffffff', .04, .16, .04, [-.13, .08, -.04]), box('#d9822f', .04, .28, .04, [-.2, .38, 0], [0, 0, .3])], { mv: .4 }],
-  dog1: ['Good Dog', dog('#d9a566', '#8a5a34'), { mv: .7, n: 1.3 }], dog2: ['Very Good Dog', dog('#4a4550', '#f4f0e8'), { mv: .8 }],
-  hydrant: ['Fire Hydrant', () => [cyl('#e2443f', .11, .13, .5, [0, .27, 0]), ball('#f6c33b', .12, [0, .55, 0], [1, .8, 1]), cyl('#f6c33b', .05, .05, .36, [0, .4, 0], [PI / 2, 0, 0]), cyl('#e2443f', .17, .17, .05, [0, .025, 0])]],
-  meter: ['Parking Meter', () => [cyl('#7d8590', .03, .03, 1.05, [0, .52, 0]), box('#5a6270', .16, .26, .2, [0, 1.16, 0]), ball('#5a6270', .1, [0, 1.3, 0], [.8, .8, 1]), box('#b9e4f0', .17, .1, .13, [.005, 1.2, 0])]],
-  newsbox: ['Newspaper Box', () => [box('#e8b73a', .45, .75, .45, [0, .65, 0]), box('#fdf7e6', .02, .35, .34, [.23, .75, 0]), box('#7a5a1c', .34, .3, .34, [0, .15, 0])]],
-  // Street level
-  mailbox: ['Mailbox', () => [box('#2f5fae', .52, .75, .55, [0, .72, 0]), cyl('#2f5fae', .275, .275, .52, [0, 1.08, 0], [0, 0, PI / 2], 12), ...[[.2, .2], [.2, -.2], [-.2, .2], [-.2, -.2]].map(([x, z]) => box('#24487f', .06, .36, .06, [x, .18, z])), box('#ffffff', .02, .14, .3, [.265, .8, 0])]],
-  p1: ['Hill Staffer', person('#3b4a6b', '#2a3145', '#e0aa82', '#4a3226'), { mv: 1.3, n: 2 }],
-  p2: ['Tourist', person('#ff7f6b', '#d8c39a', '#f2c9a4', '#d9a441'), { mv: .8, n: 2 }],
-  p3: ['Jogger', person('#35c0a4', '#33333c', '#8d5a3c', '#201a1a'), { mv: 2.6, n: 2 }],
-  p4: ['Lobbyist', person('#6b6f7a', '#4a4d57', '#c98f68', '#8f8f94'), { mv: 1.1, n: 1.5 }],
-  p5: ['Intern', person('#f7d154', '#33518f', '#5f3b28', '#17120f'), { mv: 1.7, n: 1.5 }],
   podium: ['Unattended Podium', () => [box('#7d4f2f', .6, 1.05, .45, [0, .53, 0]), box('#935f3a', .72, .08, .55, [0, 1.1, 0], [0, 0, 0]), cyl('#3566c9', .15, .15, .02, [0, .72, .235], [PI / 2, 0, 0], 12), cyl('#26262e', .01, .01, .25, [.08, 1.25, 0], undefined, 4), cyl('#26262e', .01, .01, .25, [-.08, 1.25, 0], undefined, 4)]],
   yardsign: ['For Sale Sign', () => [box('#ffffff', .07, 1.7, .07, [-.4, .85, 0]), box('#ffffff', .95, .07, .07, [0, 1.6, 0]), box('#e2443f', .72, .55, .04, [.07, 1.22, 0]), box('#ffffff', .55, .1, .05, [.07, 1.28, 0])], { n: 1.6 }],
-  stop: ['Stop Sign', () => [cyl('#a8aeb8', .035, .035, 2.2, [0, 1.1, 0], undefined, 6), cyl('#d8303a', .38, .38, .04, [0, 2.35, 0], [PI / 2, PI / 8, 0]), box('#ffffff', .5, .12, .05, [0, 2.35, 0])]],
   potty: ['Porta-Potty', () => [box('#3f9fc9', 1.15, 2.1, 1.15, [0, 1.05, 0]), box('#f1ead9', 1.22, .16, 1.22, [0, 2.18, 0]), box('#2f7fa5', .75, 1.8, .03, [0, 1, .58]), cyl('#f1ead9', .06, .06, .4, [.4, 2.35, -.4])], { n: 1.8 }],
-  golfcart: ['Golf Cart', () => [box('#f1ead9', 2.3, .45, 1.15, [0, .5, 0]), box('#c98f68', .6, .5, 1.05, [-.3, .95, 0]), box('#2f8f6b', 1.7, .08, 1.2, [-.15, 1.85, 0]), ...[[.65, .5], [.65, -.5], [-.95, .5], [-.95, -.5]].map(([x, z]) => box('#c4c9d0', .05, 1.2, .05, [x, 1.25, z])), ...[[.75, .5], [.75, -.5], [-.75, .5], [-.75, -.5]].map(([x, z]) => wheel(.24, .18, [x, .24, z]))], { n: 1.8 }],
   statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8 }],
-  // Traffic
-  cart: ['Hot Dog Cart', () => [box('#d7dce2', 1.6, .75, .85, [0, .8, 0]), wheel(.3, .08, [.45, .3, .45]), wheel(.3, .08, [.45, .3, -.45]), cyl('#d7dce2', .025, .025, 1.3, [0, 1.75, 0], undefined, 5), cone('#e2443f', 1.15, .45, [0, 2.5, 0], undefined, 8), cyl('#f6c33b', 1.16, 1.16, .06, [0, 2.27, 0], undefined, 8)], { n: 1.6 }],
-  stall: ['Market Stall', () => [box('#b0763f', 2.6, .85, 1.1, [0, .43, 0]), ...[[-1.25, -.55], [1.25, -.55], [-1.25, .65], [1.25, .65]].map(([x, z]) => box('#f3ece0', .07, 2.4, .07, [x, 1.2, z])), ...[0, 1, 2, 3, 4].map((i) => box(i % 2 ? '#ffffff' : '#2fa57c', .56, .07, 1.7, [-1.12 + i * .56, 2.5, .05], [.16, 0, 0])), ...[-.9, -.45, 0, .45, .9].map((x, i) => ball(['#e2443f', '#f08a2c', '#7fb84a', '#f6d13b', '#a05bb5'][i], .22, [x, .92, .1], [1, .6, 1.4], 0))], { n: 1.4 }],
-  lamp: ['Street Lamp', () => [cyl('#2e4a42', .06, .12, 3.8, [0, 1.9, 0]), cyl('#2e4a42', .22, .26, .25, [0, .12, 0]), ball('#fff3c4', .26, [0, 4.05, 0], [1, 1.25, 1]), cone('#2e4a42', .15, .18, [0, 4.45, 0])], { n: 1.2 }],
-  car1: ['Hatchback', car('#e2574c'), { where: 'road', n: 1.6 }], car2: ['Sedan', car('#4a8fd1'), { where: 'road', n: 1.6 }], car3: ['Family Wagon', car('#f1ead9'), { where: 'road', n: 1.6 }],
-  taxi: ['Taxi', car('#e5343d', true), { where: 'road', n: 1.6 }], suv: ['Black Motorcade SUV', () => [box('#23232b', 5, .95, 2, [0, .95, 0]), box('#3f4a58', 3.4, .65, 1.8, [-.5, 1.7, 0]), box('#23232b', 3.3, .08, 1.8, [-.5, 2.05, 0]), ...[[1.6, .9], [1.6, -.9], [-1.6, .9], [-1.6, -.9]].map(([x, z]) => wheel(.42, .28, [x, .42, z])), box('#3f7bff', .3, .12, .5, [.4, 2.12, .3]), box('#ff3f4d', .3, .12, .5, [.4, 2.12, -.3])], { where: 'road', n: 1.2 }],
-  icecream: ['Ice Cream Truck', truck('#fff4f7', '#ff8fb4'), { where: 'road', n: 1.6 }], taco: ['Taco Truck', truck('#38b6a3', '#f6c33b'), { where: 'road', n: 1.6 }],
-  bus: ['City Bus', bus('#f1f1ee', '#e2443f'), { where: 'road', n: 1.8 }], tour: ['Tour Bus', bus('#e2443f', '#f6c33b', 4), { where: 'road', n: 1.5 }], school: ['School Bus', bus('#f6b92e', '#33333c'), { where: 'road', n: 1.6 }],
-  heli: ['Parked Helicopter', () => [ball('#2f5a46', 1.5, [1.5, 1.9, 0], [1.9, 1, .9]), box('#2f5a46', 6.5, .5, .4, [-3.6, 2.3, 0]), box('#ffffff', 5, .35, 2.4, [1.3, 2.9, 0]), box('#2f5a46', .9, 1.7, .15, [-6.7, 3, 0]), cyl('#33333c', .12, .12, .6, [1.2, 3.4, 0]), box('#33333c', 13, .06, .4, [1.2, 3.7, 0], [0, .5, 0]), box('#33333c', 13, .06, .4, [1.2, 3.7, 0], [0, .5 + PI / 2, 0]), wheel(.4, .3, [2.6, .4, .9]), wheel(.4, .3, [2.6, .4, -.9])], { where: 'park', n: 2 }],
-  // Big, so there is always something between a bus and a block
-  balloon: ['Hot Air Balloon', () => [part(new THREE.SphereGeometry(8, 12, 9), '#ff7f6b', [0, 16, 0], undefined, [1, 1.12, 1]), ...[0, 1, 2].map((i) => tor(['#ffd44d', '#ffffff', '#49b8a8'][i], [7.4, 8.02, 7.2][i], .45, [0, [12.6, 16, 19.8][i], 0], [PI / 2, 0, 0], 14)), cone('#ff7f6b', 4.6, 6, [0, 7, 0], [PI, 0, 0], 12), box('#a8703c', 2.2, 1.8, 2.2, [0, .9, 0]), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => box('#6d4a2c', .08, 4, .08, [x, 3.4, z]))], { where: 'park', n: 1.5 }],
-  crane: ['Tower Crane', () => [...[0, 1, 2, 3, 4, 5].map((i) => box(i % 2 ? '#f6b92e' : '#e8a51d', 2, 6, 2, [0, 3 + i * 6, 0])), box('#f6b92e', 34, 1.4, 1.4, [8, 36, 0]), box('#8c9099', 4, 3, 2.6, [-7.5, 35, 0]), box('#ffffff', 2.2, 2.4, 2.4, [1.5, 34, 1.6]), box('#33333c', .15, 14, .15, [20, 28.5, 0]), box('#e2443f', 3, 2, 2, [20, 21, 0])], { where: 'walk', n: 1.4 }],
 };
 
-// NVIDIA's objects, by their key in tools/bake-props.py
+// Baked models, by their key in tools/bake-props.py
 const REAL = {
   marble: ['Marble'], battery: ['9-Volt Battery'], spark: ['Spark Plug', { shop: 'car_repair' }], matches: ['Matchbox', { shop: 'bar tobacco' }], strawberry: ['Strawberry', { shop: 'greengrocer supermarket' }],
   rubik: ['Puzzle Cube', { shop: 'toys gift' }], gear: ['Mystery Gear', { shop: 'bicycle hardware' }], baseball: ['Foul Ball', { where: 'park', n: 1.6 }], cassette: ['Mixtape', { shop: 'music pawnbroker' }], keys: ["Somebody's Keys"],
@@ -193,11 +121,77 @@ const REAL = {
   handtruck: ['Hand Truck'],
   bucket: ['Green Bucket'],
   bigfan: ['Giant Fan', { n: 1.8 }],
+  // From Objaverse and Microsoft Rocketbox
+  cap: ['Bottle Cap', { shop: 'bar pub nightclub' }],
+  acorn: ['Acorn', { where: 'park' }],
+  cherry: ['Cherry'],
+  tennis: ['Tennis Ball', { where: 'park' }],
+  pizza: ['Jumbo Slice', { shop: 'fast_food', n: 1.2 }],
+  crab: ['Maryland Crab', { shop: 'seafood restaurant', mv: .15 }],
+  sparrow: ['Sparrow', { mv: .4, n: 1.4 }],
+  pigeon: ['Pigeon', { mv: .3, n: 2 }],
+  rat: ['Alley Rat', { mv: .9 }],
+  squirrel: ['Squirrel', { where: 'park', mv: .7, n: 1.6 }],
+  football: ['Football', { where: 'park' }],
+  teddy: ['Lost Teddy', { shop: 'gift toys' }],
+  cat: ['Rowhouse Cat', { mv: .4 }],
+  beagle: ['Beagle', { mv: .8, n: 1.5 }],
+  shepherd: ['German Shepherd', { mv: .9, n: 1.3 }],
+  mallard: ['Mallard', { where: 'park', mv: .3, n: 1.5 }],
+  goose: ['Mall Goose', { where: 'park', mv: .4, n: 1.5 }],
+  hydrant: ['Fire Hydrant'],
+  meter: ['Parking Meter'],
+  newsbox: ['Newspaper Box'],
+  mailbox: ['Mailbox'],
+  stop: ['Stop Sign'],
+  signal: ['Traffic Light'],
+  lamp: ['Street Lamp', { n: 1.2 }],
+  parkbench: ['Park Bench', { where: 'walk', n: 1.4 }],
+  p1: ['Local', { mv: 1.2, n: 1.2 }],
+  p2: ['Neighbor', { mv: 1.1, n: 1.2 }],
+  p3: ['Tourist', { mv: .8, n: 1.2 }],
+  p4: ['Commuter', { mv: 1.5, n: 1.2 }],
+  p5: ['Barista', { mv: 1.2, n: 1.2 }],
+  p6: ['Intern', { mv: 1.6, n: 1.2 }],
+  p7: ['Regular', { mv: 1.1, n: 1.2 }],
+  staffer: ['Hill Staffer', { mv: 1.5, n: 1.5 }],
+  lobbyist: ['Lobbyist', { mv: 1.1, n: 1.5 }],
+  jogger: ['Jogger', { mv: 2.4, n: 1.2 }],
+  runner: ['Serious Runner', { mv: 2.8 }],
+  courier: ['Courier', { mv: 1.4 }],
+  builder: ['Construction Worker', { mv: 1 }],
+  nurse: ['Nurse', { mv: 1.3, shop: 'pharmacy' }],
+  stall: ['Market Stall', { n: 1.4 }],
+  golfcart: ['Golf Cart', { n: 1.4 }],
+  compact: ['Compact', { where: 'road', n: 1.3 }],
+  coupe: ['Coupe', { where: 'road', n: 1.2 }],
+  hatch: ['Hatchback', { where: 'road', n: 1.3 }],
+  sedan: ['Sedan', { where: 'road', n: 1.4 }],
+  wagon: ['Family Wagon', { where: 'road', n: 1.2 }],
+  minivan: ['Minivan', { where: 'road', n: 1.2 }],
+  offroad: ['Off-Roader', { where: 'road' }],
+  pickup: ['Pickup Truck', { where: 'road', n: 1.2 }],
+  suv: ['SUV', { where: 'road', n: 1.4 }],
+  smaland: ['Old Reliable', { where: 'road' }],
+  taxi: ['Taxi', { where: 'road', n: 1.3 }],
+  police: ['Police Cruiser', { where: 'road', n: 1.2 }],
+  ambulance: ['Ambulance', { where: 'road' }],
+  food: ['Food Truck', { where: 'road', n: 1.6 }],
+  icecream: ['Ice Cream Truck', { where: 'road', n: 1.6 }],
+  citybus: ['City Bus', { where: 'road', n: 1.8 }],
+  school: ['School Bus', { where: 'road', n: 1.5 }],
+  decker: ['Tour Bus', { where: 'road', n: 1.4 }],
+  heli: ['Parked Helicopter', { where: 'park', n: 2 }],
+  balloon: ['Hot Air Balloon', { where: 'park', n: 1.5 }],
+  crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };
+
+// The shapes travel as text (base64 in JSON), because some hosts won't serve a raw binary file.
+const unpack = ({ base64 }) => { const s = atob(base64), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 
 async function loadReal() {
   const [list, bin, atlas] = await Promise.all([
-    fetch('data/props.json').then((r) => r.json()), fetch('data/props.bin').then((r) => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('data/props.webp')]);
+    fetch('data/props.json').then((r) => r.json()), fetch('data/shapes.json').then((r) => r.json()).then(unpack), new THREE.TextureLoader().loadAsync('data/props.webp')]);
   atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4;
   return { atlas, props: list.map(({ key, size: [w, h, d], at, v, t }) => {
     const q = new Uint16Array(bin, at, v * 5), idx = new Uint16Array(bin, at + v * 10, t * 3), nor = new Int8Array(bin, at + v * 10 + t * 6, v * 3);
@@ -231,12 +225,20 @@ export async function makeProps() {
   return { types, atlas: real.atlas };
 }
 
-export function makeTree() {
-  const geo = mergeGeometries([
-    cyl('#8a6a4d', .035, .05, .45, [0, .22, 0], undefined, 5),
-    part(new THREE.IcosahedronGeometry(.3, 0), '#ffffff', [0, .62, 0], [0, .4, 0], [1, 1.2, 1]),
-    part(new THREE.IcosahedronGeometry(.2, 0), '#e9f0e4', [.17, .5, .1], [.5, 0, 0]),
-    part(new THREE.IcosahedronGeometry(.18, 0), '#f3f7ee', [-.17, .55, -.08], [0, 1, .4]),
-  ]);
-  return plain(geo); // one metre tall, white crown: tinted per tree
+// Trees: cut-out photographs of real ones (tools/bake-trees.py) on crossed cards, one metre tall. The
+// normals all point up, so the light in the photograph is the light you see.
+export async function makeTrees() {
+  const [{ side, kinds }, leaves] = await Promise.all([fetch('data/trees.json').then((r) => r.json()), new THREE.TextureLoader().loadAsync('data/trees.webp')]);
+  leaves.flipY = false; leaves.colorSpace = THREE.SRGBColorSpace; leaves.anisotropy = 4;
+  const geos = kinds.map(({ kind, tiles, wide, stem, crown, bark }) => {
+    const pos = [], wall = [], nor = [], col = [], h = wide / 2, c = new THREE.Color().setRGB(...bark, THREE.SRGBColorSpace);
+    const quad = (tile, corners) => { for (const [x, y, z, u, v] of [0, 1, 2, 0, 2, 3].map((i) => corners[i])) { pos.push(x, y, z); wall.push(-4 - (tiles[tile][0] + u / side), tiles[tile][1] + v / side); nor.push(0, 1, 0); col.push(1, 1, 1); } };
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4, x = Math.cos(a) * h, z = -Math.sin(a) * h; quad(i === 0 || i === 1 ? 0 : 1, [[-x, 0, -z, 0, 1], [x, 0, z, 1, 1], [x, wide, z, 1, 0], [-x, wide, -z, 0, 0]]); }
+    for (const [y, k] of [[crown + (1 - crown) * .3, 1], [crown + (1 - crown) * .68, .72]]) quad(2, [[-h * k, y, -h * k, 0, 0], [h * k, y, -h * k, 1, 0], [h * k, y, h * k, 1, 1], [-h * k, y, h * k, 0, 1]]);
+    const trunk = new THREE.CylinderGeometry(stem * .75, stem, crown * 1.05, 6, 1, true).translate(0, crown * .52, 0).toNonIndexed(), T = trunk.attributes;
+    for (let i = 0; i < T.position.count; i++) { pos.push(T.position.getX(i), T.position.getY(i), T.position.getZ(i)); nor.push(T.normal.getX(i), T.normal.getY(i), T.normal.getZ(i)); wall.push(-1, 0); col.push(c.r, c.g, c.b); }
+    const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['wall', wall, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
+    return { kind, geo: g };
+  });
+  return { leaves, geos };
 }
