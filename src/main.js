@@ -243,7 +243,7 @@ $('play').onclick = () => { audio.start(); begin(); };
   items = new Items(c, propMat, props.types); scene.add(items.group);
   const [x, z] = (params.get('at') ?? '31,-262').split(',').map(Number); ball.pos.set(x, ball.d / 2, z); yaw = +(params.get('yaw') ?? 0);
   while (goal < GOALS.length && ball.d >= GOALS[goal][0]) goal++;
-  city = c; $('credit').innerHTML = c.credit; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
+  city = c; $('credit').innerHTML = `${c.credit}. Objects: <a href="https://huggingface.co/datasets/nvidia/simready-assets" target="_blank" rel="noopener">© NVIDIA SimReady</a>, simplified, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>`; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
   if (params.has('go')) begin();
   // For tests: run the rules without drawing.
   if (params.has('bot')) window.city = c, window.ballRef = ball, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };

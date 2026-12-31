@@ -42,8 +42,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 max(24px, 8vw) 5vh; }
 .sign, .rider { position: relative; background: var(--red); color: var(--paper); border-radius: 8px; box-shadow: inset 0 0 0 6px var(--red), inset 0 0 0 9px var(--paper); width: min(430px, 100%); }
-.sign { padding: 30px 34px 30px; } .sign p { margin: 0; font-size: 1.05rem; } .sign h1 { font: 400 clamp(4rem, 17vw, 6.6rem)/.86 'Titan One'; margin: 8px 0 12px; }
-.sign .tag { margin-bottom: 20px; }
+.sign { padding: 30px 34px 30px; } .sign p { margin: 0; font-size: 1.05rem; } .sign h1 { font: 400 clamp(4rem, 17vw, 6.6rem)/.86 'Titan One'; margin: 8px 0 22px; }
 #play { background: var(--sun); padding: 14px 26px 15px; border-radius: 6px; font-size: 1.35rem; width: 100%; } #play:disabled { background: #f3b9a8; cursor: wait; } #play:not(:disabled):hover { background: #ffe07e; }
 .rider { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 4px var(--ink); margin-top: 18px; padding: 14px 20px; display: grid; gap: 8px; width: min(400px, calc(100% - 30px)); margin-left: 15px; } .keys { color: #6a5a4a; }
 .post { position: absolute; left: calc(max(24px, 8vw) + 46px); top: 0; bottom: 0; width: 22px; background: var(--paper); box-shadow: 4px 0 0 #d9cbb1; }

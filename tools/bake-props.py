@@ -4,7 +4,7 @@
     python tools/bake-props.py            # downloads to .cache/simready, writes public/data
 
 Each object is cut down to a few hundred triangles, given a fresh unwrap, and its real colour
-textures are baked on to one 256 px tile of a shared 2048 px picture. Sizes are NVIDIA's.
+textures are baked on to one 256 px tile of a shared 3072 px picture. Sizes are NVIDIA's.
 """
 import glob, json, os, re, subprocess, sys, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -17,7 +17,7 @@ Image.MAX_IMAGE_PIXELS = None
 REPO = 'https://huggingface.co/datasets/nvidia/simready-assets/resolve/main/'
 API = 'https://huggingface.co/api/datasets/nvidia/simready-assets/tree/main/'
 CACHE = sys.argv[1] if len(sys.argv) > 1 else '.cache/simready'
-TILE, SIDE, SAMPLES = 256, 8, 260_000
+TILE, SIDE, SAMPLES = 256, 12, 260_000
 
 # key: (object, triangles)
 PICKS = {
@@ -36,6 +36,75 @@ PICKS = {
     'cooler': ('water_cooler', 380), 'wheelbarrow': ('construction_wheelbarrow_metal_a01', 900), 'oven': ('appliance_oven_stove_combo_a01', 600), 'wheelchair': ('wheelChair_c01', 2000), 'compressor': ('equipment_airCompressor', 1200),
     'pallet': ('pallet_assembly_a02', 900), 'bicycle': ('vehicle_bicycle_pink', 2400), 'vending': ('machine_vending_snacksDrinks', 900), 'scooter': ('vehicle_scooter_white_a01', 2000), 'bed': ('bed_hospital_standard_a02', 1500),
     'surgeon': ('robot_surgical_c01', 1700), 'scaffold': ('scaffold_rolling_steel', 1100), 'forklift': ('vehicle_forklift_orange', 1900), 'chassis': ('carFrame_car_frame_assembled_a01', 2400),
+    'egg': ('food_egg_chicken_a01', 180),
+    'cupcake': ('food_prepared_cupcake_a01', 420),
+    'golf': ('misc_golfBall_a01', 220),
+    'apple': ('food_produce_apple_redDelicous_a01', 260),
+    'cola': ('food_beverage_can_h01', 300),
+    'seltzer': ('food_beverage_can_k01', 300),
+    'wine': ('grocery_wine_whiteBottle_a01', 320),
+    'bubbly': ('food_beverage_champagneBottle_a01', 320),
+    'hotdog': ('food_prepared_hotDog_a01', 380),
+    'slipper': ('misc_slipper_red_a01', 360),
+    'slipper2': ('misc_slipper_yellow_a01', 360),
+    'squash': ('food_produce_squash_a01', 360),
+    'dragonfruit': ('food_produce_dragonFruit_a01', 480),
+    'orchid': ('decor_plant_pottedOrchid_a01', 1400),
+    'potted': ('decor_plant_potted_g01', 1300),
+    'pachira': ('decor_plant_pottedPachiraAquatica_a01', 1300),
+    'shopper': ('misc_bag_shoppingPlastic_a01', 420),
+    'paperbag': ('paperbag_a01', 320),
+    'oranges': ('misc_box_oranges_a01', 320),
+    'bluebin': ('trashCan_domed_blue_b01', 420),
+    'hexbin': ('cleaning_trashCan_hexagonal_a01', 300),
+    'case': ('case_a01', 360),
+    'bench': ('furniture_bench_woodenSmall_a01', 280),
+    'dumpster': ('tiltTruck_red_a04', 700),
+    'bolt': ('hardware_bolt_m20_loose_a01', 360),
+    'block': ('primitives_block_red_a01', 60),
+    'waffle': ('food_prepared_waffle_a01', 380),
+    'avocado': ('food_produce_avocado_b01', 240),
+    'bagel': ('food_prepared_bagel_b01', 340),
+    'corn': ('food_produce_corn_a01', 360),
+    'broccoli': ('food_produce_broccoli_b01', 480),
+    'orange': ('food_produce_orange_a01', 220),
+    'carrot': ('food_produce_carrot_f01', 260),
+    'mushroom': ('food_produce_mushroom_a01', 300),
+    'lemon': ('food_produce_lemon_a00', 220),
+    'chips': ('food_processed_chips_a01', 300),
+    'cereal': ('food_processed_boxedCereal_d01', 100),
+    'milk': ('food_processed_milk_a01', 160),
+    'scissors': ('utensils_scissors_a01', 360),
+    'headphones': ('misc_headphones_a01', 560),
+    'paddle': ('misc_toy_pongPaddle_bat_a01', 300),
+    'parcel': ('misc_box_delivered_e01', 120),
+    'chair': ('furniture_chair_wooden_old_a01', 900),
+    'sofa': ('sofa_visitor_a01', 700),
+    'stool': ('furniture_highstool_a01', 480),
+    'fridge': ('appliance_refrigerator_a01', 420),
+    'bigplant': ('decor_plant_big_potted_c01', 2200),
+    'drum': ('drum_steel_a01', 320),
+    'jug': ('drum_plastic_blue_a01', 420),
+    'post': ('construction_delineatorPost_chainHook_a01', 280),
+    'barrier': ('barrier_wall_plastic_orange_a03', 700),
+    'barricade': ('environment_barricade_a01', 360),
+    'tank': ('ibcTank_a02', 1300),
+    'luggage': ('cart_luggage_platform_a01', 900),
+    'conveyor': ('conveyor_belt_a02', 1700),
+    'kitchenette': ('facilitySystem_kitchenette_module_a01', 900),
+    'lift': ('vehicleSupport_portable_lift_a01', 800),
+    'carlift': ('testingTool_wheel_alignment_lift_main_b01', 1600),
+    'lathe': ('serviceTool_brake_lathe_a01', 1500),
+    'toolbox': ('equipment_rolling_tool_cabinet_a01', 700),
+    'forklift2': ('vehicle_forklift_blue_a01', 1900),
+    'forklift3': ('vehicle_forklift_red_b01', 1900),
+    'rack': ('rack_large_empty_a01', 1100),
+    'ladder': ('ladder_rolling_yellow_a02', 1100),
+    'basket': ('crate_violet_a01', 900),
+    'danger': ('signage_danger_highVoltage_a01', 60),
+    'handtruck': ('handTruck_convertible_steel_red_a01', 1000),
+    'bucket': ('cleaning_bucket_painted_a01', 320),
+    'bigfan': ('ventilation_ceilingFan_hvls_a01', 900),
 }
 assert len(PICKS) <= SIDE * SIDE
 
@@ -71,21 +140,22 @@ def picture(path):
     return pics[path]
 
 
-def surface(prim):
-    """The colour picture (or flat colour) of a material, and how its uv is scaled."""
-    col, tex, scale = np.array([.7, .7, .7], np.float32), None, (1, 1)
+def surface(prim, folder):
+    """The colour picture (or flat colour) of a material, how its uv is scaled, and any tint over it."""
+    tint, col, tex, scale = np.ones(3, np.float32), np.array([.7, .7, .7], np.float32), None, (1, 1)
     mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0] if prim else None
-    if not mat: return col, tex, scale
+    if not mat: return col, tex, scale, tint
     for p in Usd.PrimRange(mat.GetPrim(), Usd.TraverseInstanceProxies()):
         if not p.IsA(UsdShade.Shader): continue
         v = {i.GetBaseName(): i.Get() for i in UsdShade.Shader(p).GetInputs()}
+        if v.get('diffuse_tint') is not None: tint = np.array(v['diffuse_tint'], np.float32) ** (1 / 2.2)
         if v.get('texture_scale'): scale = tuple(v['texture_scale'])
         for k in ('diffuse_texture', 'file'):
-            f = v.get(k)
-            if f and f.resolvedPath and (k == 'diffuse_texture' or re.search(r'_(alb\w*|bc|basecolou?r|diff\w*|d|col\w*)\.', f.resolvedPath, re.I)): tex = f.resolvedPath
+            f = v.get(k); f = f and (f.resolvedPath or ('<UDIM>' in f.path and f'{folder}/Textures/' + f.path.split('/')[-1]))
+            if f and (k == 'diffuse_texture' or re.search(r'_(alb\w*|bc|basecolou?r|diff\w*|d|col\w*)\.', f.replace('.<UDIM>', ''), re.I)): tex = f
         for k in ('diffuse_color_constant', 'diffuseColor', 'glass_color'):
             if v.get(k) is not None: col = np.array(v[k], np.float32) ** (1 / 2.2)
-    return col, tex, scale
+    return col, tex, scale, tint
 
 
 def load(a):
@@ -113,9 +183,9 @@ def load(a):
             f = np.array(pv.ComputeFlattened())
             if len(f) == len(idx): uv = f
             elif len(f) == len(pts): uv = f[idx]
-        which = np.full(len(cnt), len(mats)); mats.append(surface(p))
+        which = np.full(len(cnt), len(mats)); mats.append(surface(p, os.path.dirname(root)))
         for s in UsdShade.MaterialBindingAPI(p).GetMaterialBindSubsets():
-            which[np.array(s.GetIndicesAttr().Get())] = len(mats); mats.append(surface(s.GetPrim()))
+            which[np.array(s.GetIndicesAttr().Get())] = len(mats); mats.append(surface(s.GetPrim(), os.path.dirname(root)))
         V.append(pts); T.append(idx[tri] + base); U.append(uv[tri]); F.append(which[face]); base += len(pts)
     return np.concatenate(V), np.concatenate(T), np.concatenate(U), np.concatenate(F), mats
 
@@ -152,11 +222,17 @@ def bake(a, target):
     A, B, C = (V[T[:, i]] for i in range(3)); N = np.cross(B - A, C - A); area = np.linalg.norm(N, axis=1); N /= np.maximum(area, 1e-20)[:, None]
     rng = np.random.default_rng(1); f = rng.choice(len(T), SAMPLES, p=area / area.sum()); r = rng.random((SAMPLES, 2)); r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]
     w = np.c_[1 - r.sum(1), r]; P = np.einsum('ij,ijk->ik', w, V[T[f]]); uv = np.einsum('ij,ijk->ik', w, U[f]); K = np.zeros((SAMPLES, 3), np.float32)
-    for i, (col, tex, sc) in enumerate(mats):
+    for i, (col, tex, sc, tint) in enumerate(mats):
         s = F[f] == i
         if not s.any(): continue
-        if tex: im = picture(tex); q = uv[s] * sc; K[s] = im[((1 - q[:, 1] % 1) * im.shape[0]).astype(int) % im.shape[0], ((q[:, 0] % 1) * im.shape[1]).astype(int) % im.shape[1]]
+        if tex:
+            q = uv[s] * sc; tile = 1001 + np.floor(q[:, 0]).astype(int).clip(0, 9) + 10 * np.floor(q[:, 1]).astype(int).clip(0) # one picture may be split over numbered files
+            for n in np.unique(tile) if '<UDIM>' in tex else [0]:
+                path = tex.replace('<UDIM>', str(n)); h = tile == n if n else np.ones(len(q), bool)
+                if not os.path.exists(path): K[np.nonzero(s)[0][h]] = col; continue
+                im = picture(path); K[np.nonzero(s)[0][h]] = im[((1 - q[h, 1] % 1) * im.shape[0]).astype(int) % im.shape[0], ((q[h, 0] % 1) * im.shape[1]).astype(int) % im.shape[1]]
         else: K[s] = col
+        K[s] *= tint
     # Drop what is hidden inside, then make do with fewer triangles
     see = outside(P, P, big); hid = ~(outside(P, A * .34 + B * .33 + C * .33, big) | outside(P, A, big) | outside(P, B, big)); T = T[~hid]; P, K, f = P[see], K[see], f[see]
     _, first, inv = np.unique(np.round(V / big * 20000).astype(int), axis=0, return_index=True, return_inverse=True); v = V[first]; t = inv.ravel()[T]
@@ -190,14 +266,20 @@ def bake(a, target):
     return v, n, px / TILE, t, tile, size
 
 
+def baked(a, target): # keeps finished objects, so adding one is quick. Delete the cache after changing bake()
+    f = f'{CACHE}/{a}-{target}.npz'
+    if not os.path.exists(f): np.savez_compressed(f, *bake(a, target))
+    return list(np.load(f).values())
+
+
 def main():
     every = None
     for k, (a, n) in list(PICKS.items()):
         if not re.search(r'_[a-z]\d+$', a):
-            every = every or names(); PICKS[k] = (sorted(x for x in every if re.fullmatch(re.escape(a) + r'_[a-z]\d+', x))[0], n)
+            every = every or names(); PICKS[k] = (a if a in every else sorted(x for x in every if re.fullmatch(re.escape(a) + r'_[a-z]\d+', x))[0], n)
     with ThreadPoolExecutor(6) as ex: list(ex.map(download, [a for a, _ in PICKS.values()]))
     atlas, blob, items = np.zeros((TILE * SIDE, TILE * SIDE, 3), np.float32), b'', []
-    pool = ProcessPoolExecutor(4, max_tasks_per_child=4); done = pool.map(bake, *zip(*PICKS.values()))
+    pool = ProcessPoolExecutor(4, max_tasks_per_child=4); done = pool.map(baked, *zip(*PICKS.values()))
     for i, ((k, (a, n)), (v, nor, uv, t, tile, size)) in enumerate(zip(PICKS.items(), done)):
         r, c = divmod(i, SIDE); atlas[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE] = tile
         q = np.maximum(size, 1e-6); u = (uv + [c, r]) / SIDE

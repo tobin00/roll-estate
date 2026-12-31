@@ -3,7 +3,7 @@
 // by then the ball has grown over them.
 import * as THREE from 'three';
 
-const MAX = 180000; // vertices
+const MAX = 300000; // vertices
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), n = new THREE.Vector3(), axis = new THREE.Vector3();
 
 export class Ball {
@@ -44,7 +44,7 @@ export class Ball {
     }
     this.touch(o, count);
     this.head = o + count; this.used = Math.max(this.used, this.head); this.geo.setDrawRange(0, this.used);
-    this.items.push({ o, n: count, item }); if (this.items.length > 400) this.items.shift();
+    this.items.push({ o, n: count, item }); if (this.items.length > 1500) this.items.shift();
     // Remember the things that stick out furthest: the ball rides up over them.
     this.bumps.push({ dir: v.clone().applyQuaternion(qi).normalize(), tip: dist + depth * .8 });
     this.bumps.sort((x, y) => y.tip - x.tip); this.bumps.length = Math.min(this.bumps.length, 14);
