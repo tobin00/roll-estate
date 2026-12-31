@@ -1,0 +1,22 @@
+{
+  "name": "roll-estate",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "bake": "node tools/bake-city.mjs"
+  },
+  "dependencies": {
+    "@fontsource/nunito-sans": "^6.0.2",
+    "@fontsource/titan-one": "^6.0.1",
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "opencities": "^0.3.0",
+    "vite": "^8.4.6"
+  }
+}
