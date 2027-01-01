@@ -40,8 +40,12 @@ function hillMaterial() { // every layer at once, as they would fight over depth
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uNoise = { value: noise() }; s.uniforms.tones = { value: TONES.map((c) => new THREE.Color(c)) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane, tone; varying vec2 vP, vLane; varying float vShade; flat varying float vKind;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvP = position.xz; vLane = lane; vShade = tone.y; vKind = tone.x; gl_Position.z -= tone.x * 1.5e-5 * gl_Position.w;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane, tone; varying vec2 vP, vLane; varying float vShade; flat varying float vKind; const float LAYER[7] = float[7](0., 1., 2., 3., 1., 3., 4.);')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vP = position.xz; vLane = lane; vShade = tone.y; vKind = tone.x;
+        // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen.
+        // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
+        mvPosition = vec4(mat3(viewMatrix) * (position - cameraPosition) * (1. - LAYER[int(tone.x + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying float vShade; flat varying float vKind; uniform sampler2D uNoise; uniform vec3 tones[7];')
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = tones[int(vKind + .5)];

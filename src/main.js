@@ -258,7 +258,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - prev) / 1000; prev = now; if (!city) return; const dt = Math.min(.05, raw || .016), t0 = performance.now();
   if (state === 'play') {
-    clock += dt; items.step(dt); step(dt, bot ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
+    clock += dt; items.step(dt); step(dt, bot && !params.has('still') ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
     const v = city.plan.view, c = city.landmarks[v.mark], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * v.away, c.y + v.up, c.cz + Math.sin(a) * v.away); aim.set(c.cx, c.y + v.look, c.cz); camera.lookAt(aim); detail(40);
