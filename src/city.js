@@ -20,18 +20,18 @@ const areaOf = (p) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.lengt
 
 // ---------- Ground: land, park, water, island, pier, pavement and street, in one material ----------
 
-const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#5d5f64'];
-function groundMaterial(land) {
+const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#5d5f64', '#5d5f64'];
+function groundMaterial(land, kerb) { // kerb: how wide the pavement is
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: { value: noise() }, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind; const float LAYER[7] = float[7](1., 2., 3., 4., 2., 4., 5.);')
+    Object.assign(s.uniforms, { kerb: { value: kerb }, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; const float LAYER[8] = float[8](1., 2., 3., 4., 2., 4., 5., 6.);')
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vP = position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x);
+        vP = position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x); vHalf = tone.w;
         // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen. The plain under everything is a touch further.
         // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
         mvPosition = vec4(mat3(viewMatrix) * (position - cameraPosition) * (tone.w < 0. ? 1.004 : 1. - LAYER[int(vKind + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind; uniform sampler2D uNoise; uniform sampler2DArray photos; uniform vec3 tones[7];');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; uniform float kerb; uniform sampler2DArray photos; uniform vec3 tones[8];');
     finish(s, `
       int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vP.x) + fwidth(vP.y);
       if (kind == 2) { // water: ripples that tip the sky's reflection about
@@ -40,11 +40,18 @@ function groundMaterial(land) {
         vec3 v = normalize(vRay), r = reflect(v, n); r.y = abs(r.y); float f = .03 + .97 * pow(1. - max(dot(-v, n), 0.), 5.), s = sunlit(vec3(0., 1., 0.));
         outgoingLight = mix(base * (ambHigh * .7 + sunCol * .5 * s), skyAt(r), min(f, .75)) + sunCol * s * pow(max(dot(r, sunDir), 0.), mix(260., 60., far)) * 1.6;
       } else { // a photo at three sizes at once, so you never see it repeat
-        bool grass = kind < 4 && (kind != 0 || base.g > base.r * 1.02), road = kind == 6; float layer = road ? 11. : grass ? 13. : 12., size = road ? 4. : grass ? 2.2 : 3.1;
+        bool grass = kind < 4 && (kind != 0 || base.g > base.r * 1.02), road = kind > 5; float layer = road ? 11. : grass ? 13. : 12., size = road ? 4. : grass ? 2.2 : 3.1;
         vec2 p = vP / size; vec3 g = texture(photos, vec3(p, layer)).rgb * 2., g2 = texture(photos, vec3(p * .137 + .3, layer)).rgb * 2.; float fine = smoothstep(.02, .004, w);
         if (fine > 0.) g *= mix(vec3(1.), texture(photos, vec3(p * 5.3 + .2, layer)).rgb * 2., fine * .8);
         g *= mix(vec3(1.), g2, road ? .35 : .5); base *= g * g; float n = texture2D(uNoise, vP * .019).r + texture2D(uNoise, vP * .0043).g; base *= 1. + (n - 1.) * (grass ? .5 : .16); if (grass) base.r *= 1. + (n - 1.) * .5;
+        if (kind == 0 && !grass) { // the ground between buildings: worn concrete, with yards gone green
+          float soft = .3 * smoothstep(.04, .5, w), k = smoothstep(.5 - soft, .6 + soft, texture2D(uNoise, vP * .0127).b + (texture2D(uNoise, vP * .11).a - .5) * .25); vec3 lawn = texture(photos, vec3(vP / 2.2, 13.)).rgb * 2.; base = mix(base, tones[1] * lawn * mix(vec3(1.), lawn, .6) * 1.1, k); }
         float h = dot(g, vec3(.333)) * (grass ? .02 : .004); vec2 shineOf = vec2(0.);
+        float e = vHalf - abs(vLane.x);
+        if (kind == 5) { float in_ = kerb - e; if (in_ > -.3) base = mix(base, vec3(.52, .5, .47), smoothstep(-.3 - w, -.3 + w, in_) * .8); } // the kerb stone
+        if (kind == 6) { base *= 1. - .35 * smoothstep(.5, .05, e) ; // the gutter, then oil down the middle of each lane
+          if (vHalf > 4.6 && w < .6) { float lane = abs(abs(vLane.x) - (vHalf - 2.2) * .5); base *= 1. - .13 * smoothstep(.9, .1, lane); float t = .055 + w * .5; base = mix(base, vec3(.62), smoothstep(t + w, t, abs(e - 2.25)) * step(.35, fract(vLane.y / 6.1)) * .6 * smoothstep(.6, .2, w)); } }
+        if (kind == 7) base = mix(base, vec3(.66, .65, .62) * (.7 + .5 * n * .5), smoothstep(.2 - w, .2 + w, abs(fract(vLane.x / 1.25) - .5)) * (.55 + .45 * smoothstep(.34, .6, texture2D(uNoise, vP * .41).g))); // a crossing
         if (kind == 5 || kind == 4) { vec2 j = abs(fract(vP / 1.5) - .5); float line = smoothstep(.492, .497, max(j.x, j.y)) * smoothstep(.1, .015, w); base *= 1. - .45 * line; base *= .93 + .14 * fract(sin(dot(floor(vP / 1.5), vec2(12.9, 78.2))) * 43758.5); }
         if (road) { float wear = .55 + .45 * smoothstep(.35, .6, texture2D(uNoise, vP * .37).r); base = mix(base, vec3(.72, .5, .09), step(.45, fract(vLane.y / 7.)) * smoothstep(.075, .065, abs(vLane.x)) * step(.5, vLane.y) * wear); shineOf = vec2(.02, .35); }
         vec3 nn = w < .03 ? relief(up, h * smoothstep(.03, .006, w)) : up; outgoingLight = lit(base, nn, up, shineOf, 0.);
@@ -95,6 +102,21 @@ function strips(roads, extra) { // four corners to each stretch of street
   return { pos, idx, lane };
 }
 
+// Zebra crossings, on every arm of every junction of proper streets. The map does not list junctions, so find where streets cross.
+function crossings(roads) {
+  const grid = new Map(), all = [], pos = [], idx = [], lane = [], C = 60;
+  for (const { w, p } of roads) for (let i = 2; i < p.length; i += 2) { const x = p[i - 2], z = p[i - 1], l = Math.hypot(p[i] - x, p[i + 1] - z); if (l < 1) continue; const s = { w, x, z, dx: (p[i] - x) / l, dz: (p[i + 1] - z) / l, l, p, seen: 0 }; all.push(s);
+    for (let q = 0; q <= l + C; q += C * .5) { const t = Math.min(l, q), k = key(Math.floor((x + s.dx * t) / C), Math.floor((z + s.dz * t) / C)); let g = grid.get(k); if (!g) grid.set(k, (g = new Set())); g.add(s); } }
+  for (const s of all) { if (s.w < 7.5) continue; const hits = [], met = new Set();
+    for (let q = 0; q <= s.l + C; q += C * .5) { const t = Math.min(s.l, q), i = Math.floor((s.x + s.dx * t) / C), j = Math.floor((s.z + s.dz * t) / C);
+      for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const o of grid.get(key(i + u, j + v)) ?? []) { if (o.p === s.p || met.has(o) || o.w < 5) continue; met.add(o); const sin = s.dx * o.dz - s.dz * o.dx; if (Math.abs(sin) < .5) continue;
+        const ex = o.x - s.x, ez = o.z - s.z, a = (ex * o.dz - ez * o.dx) / sin, b = (ex * s.dz - ez * s.dx) / sin; if (a > -2 && a < s.l + 2 && b > -2 && b < o.l + 2) hits.push([a, o.w / 2 / Math.abs(sin)]); } }
+    hits.sort((a, b) => a[0] - b[0]); const at = []; for (const h of hits) { const e = at.at(-1); if (e && h[0] - e[0] < 9) e[1] = Math.max(e[1], h[1] + h[0] - e[0]); else at.push([...h]); }
+    at.forEach(([a, off], i) => { for (const d of [-1, 1]) { const q0 = a + d * (off + 1), q1 = a + d * (off + 3.8), stop = d < 0 ? (at[i - 1]?.[0] ?? -14) + 14 : (at[i + 1]?.[0] ?? s.l + 14) - 14; if (d < 0 ? q1 < Math.max(0, stop) : q1 > Math.min(s.l, stop)) continue;
+      const o = pos.length / 3, h = s.w / 2 - .35; for (const q of [Math.min(q0, q1), Math.max(q0, q1)]) { pos.push(s.x + s.dx * q - s.dz * h, 0, s.z + s.dz * q + s.dx * h, s.x + s.dx * q + s.dz * h, 0, s.z + s.dz * q - s.dx * h); lane.push(h, q, -h, q); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }); }
+  return { pos, idx, lane };
+}
+
 // ---------- Buildings: one mesh per 400 m square, each building a known run of its index buffer ----------
 
 // see: xyz is the ball, w its radius. Buildings between the eye and the ball open up so it is never hidden.
@@ -105,6 +127,11 @@ const CLEAR = `
   #ifdef USE_INSTANCING
   if (see.w > 0. && wall.x < -3.5) { float high = length(instanceMatrix[1].xyz); vec3 mid = instanceMatrix[3].xyz + vec3(0., high * .6, 0.), toBall = see.xyz - cameraPosition;
     float along = clamp(dot(mid - cameraPosition, toBall) / dot(toBall, toBall), 0., 1.); vClear = smoothstep(.95, 1.35, distance(mid, cameraPosition + toBall * along) / (high * .42 + see.w * 1.5)); }
+  #endif
+`;
+const SWAY = `
+  #ifdef USE_INSTANCING
+  if (wall.x < -3.5) { float a = instanceMatrix[3].x * .11 + instanceMatrix[3].z * .07, g = transformed.y * transformed.y * (.014 + .01 * sin(time * .37 + a)); transformed.x += g * sin(time * 1.5 + a * 9. + transformed.y * 2.) + .004 * sin(time * 4.7 + transformed.z * 21. + a); transformed.z += g * cos(time * 1.17 + a * 7.); }
   #endif
 `;
 export async function loadPhotos() { // walls.webp is a stack of square photos
@@ -119,7 +146,7 @@ export function cityMaterial(cut, leafy) {
   m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; -2 to -3 is a place in the props picture, -4 to -5 in the trees picture, below -10 is metres along a wall or roof with no windows.
     // The colour's fourth number says what a building is made of: 10 times its place in KINDS in tools/bake-looks.py.
     s.uniforms.see = see; s.uniforms.atlas = atlas; s.uniforms.leaves = leaves; s.uniforms.photos = photos; s.uniforms.garages = garages;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; vClear = 1.;${leafy ? CLEAR : ''} ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; vClear = 1.;${leafy ? CLEAR + SWAY : ''} ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
     if (!cut && !leafy) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + STRIDE.pars).replace('#include <begin_vertex>', '#include <begin_vertex>' + STRIDE.move);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see; uniform sampler2D atlas; uniform sampler2D leaves; uniform sampler2DArray photos; uniform float garages;\nconst float SIZE[12] = float[12](2., 2.6, 2.6, 3.2, 2.6, 4., 5., 4., 4.5, 4., 4., 5.);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vW.x < -3.5) normal = normalize(vNormal);')
@@ -133,7 +160,7 @@ export function cityMaterial(cut, leafy) {
           if (leaf.a * (1. + far * .3) < .45) discard; diffuseColor.rgb *= leaf.rgb * vec3(.74, .8, .78); }` : ''}
         ${cut ? '' : `vec3 pic = texture2D(atlas, vec2(-vW.x - 2., vW.y)).rgb;
         if (vW.x < -1.5 && vW.x > -3.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
-        float pane_ = 0., bumpOf = 0.;
+        float pane_ = 0., bumpOf = 0., home = 0.;
         #ifdef USE_COLOR_ALPHA
         float kind = floor(vColor.a * 25.5 + .5); bool front = kind > 11.5 && kind < 23.5; if (front) kind -= 12.; vec2 spot = vW.x < -9. ? vec2(-vW.x - 10., vW.y) : vW;
         vec3 grain = texture(photos, vec3(spot.x, -spot.y, 0.) / vec3(vec2(SIZE[int(min(kind, 11.))]), 1.) + vec3(0., 0., kind > 10.5 ? 6. : kind)).rgb * 2.;
@@ -160,17 +187,20 @@ export function cityMaterial(cut, leafy) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .75, .68), max(lintel * (stone ? .25 : .7), glass ? 0. : frame * .85) * near);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, vec3(.8), bars * .8 * win), mix(half_.x * half_.y * 2.6, win, near) * .94);
           if (g.y < 1.) diffuseColor.rgb *= 1. - .28 * smoothstep(.06, 0., g.y - half_.y + .05) * step(half_.y - .05, g.y) * win * near; // shade under the lintel
-          diffuseColor.rgb *= .72 + .28 * smoothstep(0., 2.5, vW.y); pane_ = win * near * (front && vW.y < 2.75 && g.y > 1. ? 0. : 1.);
+          diffuseColor.rgb *= .72 + .28 * smoothstep(0., 2.5, vW.y); home = (glass ? step(.62, luck) : step(.7, fract(luck * 5.7))) * win * (.5 + .7 * fract(luck * 11.)); home = mix(half_.x * half_.y * .9, home, smoothstep(1.3, .4, px)); pane_ = win * near * (front && vW.y < 2.75 && g.y > 1. ? 0. : 1.);
         }
         #endif`);
     finish(s, `vec3 wn = ${WORLD_NORMAL}, flatN = wn; vec2 gloss = vec2(0.); float leafLight = 0.;
       #ifdef USE_COLOR_ALPHA
       if (bumpOf > 0.) { float w = length(fwidth(vRay)); if (w < .05) wn = relief(wn, bumpOf * .012 * smoothstep(.05, .01, w)); }
-      if (pane_ > 0.) gloss = vec2(.16, pane_);
+      if (pane_ > 0.) gloss = vec2(kind > 10.5 ? .3 : .16, pane_);
       #endif
       ${cut ? '' : 'if (vW.x < -1.5 && vW.x > -3.5) gloss = vec2(.035, .7);'}
       ${leafy ? 'if (vW.x < -3.5 && vW.x > -9.) { leafLight = .8; flatN = sunDir * 2.; }' : ''}
-      outgoingLight = lit(diffuseColor.rgb, wn, flatN, gloss, leafLight);`);
+      outgoingLight = lit(diffuseColor.rgb, wn, flatN, gloss, leafLight);
+      #ifdef USE_COLOR_ALPHA
+      outgoingLight = mix(outgoingLight, vec3(1.7, .74, .2), home * smoothstep(.3, 1., dusk) * .8); // lights come on at home
+      #endif`);
   };
   m.customProgramCacheKey = () => 'city' + !!cut + !!leafy;
   return m;
@@ -278,11 +308,12 @@ export async function loadCity(plan, onProgress) {
   const roads = raw.roads.map(([w, ...p]) => ({ w: w / 10, p: sc(p) }));
   const parks = raw.parks.map(sc).map((p) => ({ p, b: bounds(p) })), islands = raw.islands.map(sc).map((p) => ({ p, b: bounds(p) })), water = raw.water.map(sc).map((p) => ({ p, b: bounds(p) }));
   const hills = raw.hills && makeHills(raw.hills), [bx, bz, ex, ez] = raw.box, paint = hills ?? makeHills({ x: bx - 200, z: bz - 200, cell: 64, nx: Math.ceil((ex - bx + 400) / 64) + 1, nz: Math.ceil((ez - bz + 400) / 64) + 1 });
-  const floor = groundMaterial(hills ? '#918b76' : '#68753f'), under = new THREE.Mesh(plain(hills ? -.15 : 0, hills ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
+  const floor = groundMaterial(hills ? '#827c70' : '#68753f', hills ? 2.6 : 3.2), under = new THREE.Mesh(plain(hills ? -.15 : 0, hills ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
   if (hills) paint.area(raw.land.map(sc), 0);
   paint.area(parks.map((o) => o.p), 1); paint.area(water.map((o) => o.p), 2); paint.area(islands.map((o) => o.p), 3); if (hills) paint.area(raw.piers.map(sc), 4);
   onProgress?.(.55); await new Promise((r) => setTimeout(r));
   for (const [extra, kind] of [[hills ? 2.6 : 3.2, 5], [0, 6]]) paint.strip(strips(roads, extra), kind);
+  paint.strip(crossings(roads), 7);
   group.add(...paint.meshes(floor));
   const ground = hills?.ground ?? (() => 0);
 
@@ -311,6 +342,11 @@ export async function loadCity(plan, onProgress) {
     const house = blocks.length === 1 && !r.name && h > 5 && h < 17.5 && area < 420, front = house ? streetSide(one.p, roadsIn) : -1;
     if (front >= 0) addTrim(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, plan.garages && (victorian || (wall.kind === 5 && vol % 3 < 1.2)));
     for (const k of blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4), front);
+    if (!mark && blocks.length && !one[2] && area > 130 && h > 6) { // things people put on flat roofs
+      let s = Math.abs(Math.round(cx * 7 + cz * 13)) % 9973; const rnd = () => (s = (s * 7919 + 17) % 9973) / 9973, tall = blocks.reduce((a, k) => (k[1] > a[1] ? k : a)), [u0, v0, u1, v1] = bounds(tall.p), many = tall[2] ? 0 : Math.min(7, 1 + Math.floor((u1 - u0) * (v1 - v0) / 260));
+      const grey = ['#a9a8a4', '#8f9190', '#c2bfb6', '#7d756b'].map((c) => Object.assign(new THREE.Color(c), { kind: 25.5 }));
+      for (let i = 0; i < many; i++) { const w = 1.2 + rnd() * 2.2, d = 1.2 + rnd() * 1.6, t = i ? .8 + rnd() * 1.1 : 2.6, x = u0 + (u1 - u0) * (.15 + .7 * rnd()), z = v0 + (v1 - v0) * (.15 + .7 * rnd()); if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inPoly(tall.p, x + a * w * .8, z + b * d * .8))) addBlock(trim, Object.assign([tall[1], tall[1] + t, 0, 0], { p: [x - w / 2, z - d / 2, x + w / 2, z - d / 2, x + w / 2, z + d / 2, x - w / 2, z + d / 2] }), grey[i % 4], grey[(i + 2) % 4], false); }
+    }
     for (const [pos, ix, color] of r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(color ? -3 : 0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;

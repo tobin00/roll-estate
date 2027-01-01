@@ -7,19 +7,19 @@ const col = (r, g, b) => ({ value: new THREE.Vector3(r, g, b) }), U = {
   sunDir: { value: SUN }, sunCol: col(2.55, 2.05, 1.46), ambHigh: col(.4, .54, .78), ambLow: col(.31, .27, .24), skyHigh: col(.09, .25, .6), skyLow: col(.46, .63, .82),
   nearMap: { value: null }, farMap: { value: null }, nearM: { value: new THREE.Matrix4() }, farM: { value: new THREE.Matrix4() },
   shade: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, y: near and far shadows on or off. z, w: how far to step off a surface before asking if it is in shadow
-  time: { value: 0 },
+  time: { value: 0 }, dusk: { value: 0 }, uNoise: { value: null },
 };
 // vRay runs from the eye to the surface, in world directions. Working from the eye keeps the sums exact when the ball is tiny and far from the map's middle.
 const PARS = `
-varying vec3 vRay; uniform vec3 sunDir, sunCol, ambHigh, ambLow, skyHigh, skyLow; uniform highp sampler2DShadow nearMap, farMap; uniform mat4 nearM, farM; uniform vec4 shade; uniform float time;
-vec3 skyAt(vec3 d) { float h = max(d.y, 0.), s = max(dot(d, sunDir), 0.); return mix(skyLow, skyHigh, pow(h, .55)) + vec3(1., .78, .5) * (.2 * pow(s, 6.) * (1. - h * .6) + .35 * pow(s, 60.)); }
+varying vec3 vRay; uniform vec3 sunDir, sunCol, ambHigh, ambLow, skyHigh, skyLow; uniform highp sampler2DShadow nearMap, farMap; uniform mat4 nearM, farM; uniform vec4 shade; uniform float time, dusk; uniform sampler2D uNoise;
+vec3 skyAt(vec3 d) { float h = max(d.y, 0.), s = max(dot(d, sunDir), 0.); vec3 low = mix(skyLow, vec3(.4, .4, .6), dusk * .9 * smoothstep(.7, -.6, dot(normalize(d.xz + 1e-4), normalize(sunDir.xz)))); return mix(low, skyHigh, pow(h, .55)) + mix(vec3(1., .78, .5), vec3(1.5, .62, .2), dusk) * (.2 * pow(s, 6.) * (1. - h * .6) + .35 * pow(s, 60.)); }
 float dark(highp sampler2DShadow m, vec3 c, float texel) { c.z -= texel * .05; vec2 o = vec2(texel * .9, texel * .4);
   return (texture(m, c) + texture(m, c + vec3(o.x, o.y, 0.)) + texture(m, c + vec3(-o.y, o.x, 0.)) + texture(m, c + vec3(-o.x, -o.y, 0.)) + texture(m, c + vec3(o.y, -o.x, 0.))) * .2; }
 float sunlit(vec3 n) { // 1 in the sun, 0 in shadow: a sharp map round the ball, and a wide one past that
   float s = 1., inside = 0.;
   if (shade.y > 0.) { vec3 c = (farM * vec4(vRay + n * shade.w, 1.)).xyz; vec2 e = abs(c.xy - .5); float k = smoothstep(.5, .44, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = mix(1., dark(farMap, c, 1. / float(textureSize(farMap, 0).x)), k); }
   if (shade.x > 0.) { vec3 c = (nearM * vec4(vRay + n * shade.z, 1.)).xyz; vec2 e = abs(c.xy - .5); float k = smoothstep(.5, .42, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = min(s, mix(1., dark(nearMap, c, 1. / float(textureSize(nearMap, 0).x)), k)); }
-  return s;
+  vec2 g = (cameraPosition.xz + vRay.xz) * .00085 + vec2(time * .0011, time * .0006); return s * mix(1., smoothstep(.62, .46, texture2D(uNoise, g).r * .6 + texture2D(uNoise, g * 2.3).g * .4), .42); // clouds pass over
 }
 vec3 relief(vec3 n, float h) { // tilt a surface by a height, in metres, without needing a second picture
   vec3 px = dFdx(vRay), py = dFdy(vRay), a = cross(py, n), b = cross(n, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g); }
@@ -36,7 +36,7 @@ vec3 haze(vec3 c, float depth, float near, float far) { float k = clamp((depth -
 // Finish a material's shader. \`final\` is a line of GLSL that sets outgoingLight, and can use everything above.
 export function finish(s, final) {
   Object.assign(s.uniforms, U);
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRay;').replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRay = transpose(mat3(viewMatrix)) * mvPosition.xyz;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRay; uniform float time;').replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRay = transpose(mat3(viewMatrix)) * mvPosition.xyz;');
   for (const k of ['lights_lambert_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end', 'fog_fragment', 'aomap_fragment']) s.fragmentShader = s.fragmentShader.replace(`#include <${k}>`, '');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <opaque_fragment>', `${final}
     #ifdef USE_FOG
@@ -48,18 +48,33 @@ export const WORLD_NORMAL = 'inverseTransformDirection(normal, viewMatrix)';
 
 // The sky: a box round the camera, with clouds drifting over.
 export function makeSky(noise) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ uniforms: { ...U, uNoise: { value: noise } }, side: THREE.BackSide, depthWrite: false, fog: false,
+  U.uNoise.value = noise;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vRay; void main() { vRay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 10., 1.); gl_Position = p.xyww; gl_Position.z *= .999999; }',
-    fragmentShader: `uniform sampler2D uNoise; ${PARS}
+    fragmentShader: `${PARS}
       float puff(vec2 p) { return texture2D(uNoise, p).r * .5 + texture2D(uNoise, p * 2.03 + .1).g * .27 + texture2D(uNoise, p * 4.1 + .3).b * .15 + texture2D(uNoise, p * 8.3 + .7).a * .08; }
       void main() { vec3 d = normalize(vRay); vec3 c = skyAt(vec3(d.x, max(d.y, .015), d.z));
-        if (d.y > .01) { vec2 p = d.xz / (d.y + .16) * .016 + time * .00006; float n = puff(p), k = smoothstep(.49, .62, n) * smoothstep(.01, .16, d.y), lit = clamp((n - puff(p + sunDir.xz * .004)) * 5. + .72, 0., 1.); c = mix(c, mix(vec3(.5, .58, .7), vec3(1.3, 1.2, 1.08), lit), k * .88); }
+        if (d.y > .01) { vec2 p = d.xz / (d.y + .16) * .016 + time * .00006; float n = puff(p), k = smoothstep(.49, .62, n) * smoothstep(.01, .16, d.y), lit = clamp((n - puff(p + sunDir.xz * .004)) * 5. + .72, 0., 1.); c = mix(c, mix(mix(vec3(.5, .58, .7), vec3(.5, .36, .46), dusk), mix(vec3(1.3, 1.2, 1.08), vec3(1.7, .95, .55), dusk), lit), k * .88); }
         c += sunCol * (smoothstep(.9994, .9998, dot(d, sunDir)) * 4. + pow(max(dot(d, sunDir), 0.), 900.) * .6);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
   m.frustumCulled = false; m.renderOrder = 50; return m; // last, so it only fills what is left
+}
+
+// ---------- The day: late morning when you are small, golden hour when you come for the landmarks ----------
+const DAY = [ // how far through, height and bearing of the sun in degrees, then the colours above, in order
+  [0, 52, 150, [2.55, 2.2, 1.7], [.4, .55, .8], [.32, .29, .25], [.08, .25, .62], [.44, .63, .84], 0],
+  [.5, 36, 143, [2.6, 2.05, 1.42], [.4, .53, .77], [.32, .28, .24], [.09, .25, .59], [.48, .63, .8], 0],
+  [.8, 21, 133, [2.9, 1.8, .95], [.38, .46, .68], [.33, .26, .22], [.1, .23, .54], [.66, .6, .6], .45],
+  [1, 12, 126, [3, 1.42, .55], [.36, .38, .6], [.34, .23, .2], [.11, .2, .47], [1.02, .56, .34], 1],
+];
+let hour = -1; const across = new THREE.Vector3(), mixed = (a, b, t) => a + (b - a) * t;
+export function setDay(k) {
+  if (Math.abs(k - hour) < .004) return; hour = k; let i = 0; while (i < DAY.length - 2 && k > DAY[i + 1][0]) i++; const a = DAY[i], b = DAY[i + 1], t = Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0]))), up = mixed(a[1], b[1], t) * Math.PI / 180, turn = mixed(a[2], b[2], t) * Math.PI / 180;
+  SUN.set(Math.cos(up) * Math.cos(turn), Math.sin(up), Math.cos(up) * Math.sin(turn)); ['sunCol', 'ambHigh', 'ambLow', 'skyHigh', 'skyLow'].forEach((n, j) => U[n].value.fromArray(a[j + 3]).lerp(across.fromArray(b[j + 3]), t)); U.dusk.value = mixed(a[8], b[8], t);
+  right.set(0, 1, 0).cross(SUN).normalize(); over.copy(SUN).cross(right); last.stale = true;
 }
 
 // ---------- Shadows: two maps. One follows the ball every frame; a wide one is redrawn only when the view has moved on ----------

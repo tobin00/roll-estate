@@ -278,6 +278,7 @@ function frame(now) {
     const title = state === 'title', mark = city.landmarks[city.plan.view.mark], X = title ? mark.cx : ball.pos.x, Y = title ? mark.y : ball.base, Z = title ? mark.cz : ball.pos.z, d = title ? 30 : ball.d;
     const size = title ? 1100 : Math.min(1400, Math.max(110, d * 26)), wide = light.wideDue(X, Z, size); items.d = d;
     items.draw(X, Z, camera.position, flat, camPitch > .8 && !title ? -1 : Math.cos(Math.min(1.5, hw * 1.2)), wide);
+    const late = title ? .78 : Math.min(1, Math.max(0, Math.log(d / .1) / Math.log(1800))) ** 1.35; day += (late - day) * (day < 0 ? 1 : 1 - Math.exp(-dt * .5)); light.setDay(params.has('day') ? +params.get('day') : day);
     light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .6 : .7;
     cpu += performance.now() - t0; renderer.render(scene, camera); talk.draw(state === 'play' ? dt : 9, camera, innerWidth, innerHeight);
   }
@@ -321,7 +322,7 @@ const talls = new Map(), tall = (g) => { if (!talls.has(g)) talls.set(g, g.clone
 $('open').onclick = collection; $('shut').onclick = collection; $('see').onclick = collection;
 
 // ---------- Choosing where to start ----------
-let parts, looksLike, loading = null;
+let day = -1, parts, looksLike, loading = null;
 const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? params.get('city') : cityKeys[Math.floor(Math.random() * cityKeys.length)];
 async function visit(key) { // put a city on screen, in place of the last one
   if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
