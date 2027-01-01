@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, nearestWall, cityMaterial, see, atlas, leaves } from './city.js';
+import { loadCity, loadPhotos, nearestWall, cityMaterial, see, atlas, leaves, photos } from './city.js';
 import { Ball } from './ball.js';
 import { makeProps, makeTrees } from './props.js';
 import { Items, turned } from './items.js';
@@ -87,7 +87,7 @@ function takeBuilding(b) {
   at.set(b.cx, b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
   ball.stick(city.lift(b), at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
   got(b.name ?? (b.h < 17 && b.vol < 4000 ? 'Rowhouse' : b.h > 26 ? 'Office Block' : 'Building')); audio.crunch(b.size > ball.d * .4);
-  if (b.mark) { sold(b.name, `You rolled up landmark ${owned()} of ${city.landmarks.length}`, 3.6); audio.fanfare(); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
+  if (b.mark) { sold(b.name, `You rolled up landmark ${owned()} of ${city.landmarks.length}`, 3.6); audio.fanfare(true); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
   else if (b.name && b.size > ball.d * .22) sold(b.name, 'You rolled up', 1.5);
 }
 function bump(speed) {
@@ -175,7 +175,8 @@ const eye = new THREE.Vector3(), aim = new THREE.Vector3(), flat = new THREE.Vec
 function view(dt, snap) {
   const d = ball.d, want = d * (d < 1 ? 4.6 : 4.6 - Math.min(1.7, Math.log10(d) * .85)); camDist += (want - camDist) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
   // Tip up over any building between the ball and the eye.
-  let need = .36; const bx = Math.sin(yaw), bz = Math.cos(yaw);
+  let need = .36 + .2 * ramp(2, 4.5, d) * (1 - ramp(14, 30, d)); // higher at tree size, to see over them
+  const bx = Math.sin(yaw), bz = Math.cos(yaw);
   for (let i = 1; i <= 8; i++) { const s = camDist * i / 8, b = city.buildingAt(ball.pos.x + bx * s, ball.pos.z + bz * s, d * .06); if (b) need = Math.max(need, Math.min(.95, Math.atan2(b.h + d * .15 - d * .5, s) + .04)); }
   camPitch += (need - camPitch) * (snap ? 1 : 1 - Math.exp(-dt * (need > camPitch ? 7 : 2)));
   aim.set(ball.pos.x, d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
@@ -214,7 +215,7 @@ function where(dt) {
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function win() {
-  state = 'won'; $('sold').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(); $('again').focus();
+  state = 'won'; $('sold').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
   $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.`;
 }
 $('again').onclick = () => location.reload();
@@ -271,7 +272,7 @@ function begin() {
 $('play').onclick = () => { audio.start(); begin(); };
 
 (async () => {
-  city = null; const [c, props, trees] = await Promise.all([loadCity(), makeProps(), makeTrees()]); atlas.value = props.atlas; leaves.value = trees.leaves;
+  city = null; const [c, props, trees, walls] = await Promise.all([loadCity(), makeProps(), makeTrees(), loadPhotos()]); photos.value = walls; atlas.value = props.atlas; leaves.value = trees.leaves;
   const propMat = cityMaterial(false), leafy = cityMaterial(false, true);
   scene.add(c.group, shadow); ball = new Ball(leafy, +(params.get('d') ?? START_D)); scene.add(ball.group);
   items = new Items(c, propMat, leafy, props.types, trees.geos); scene.add(items.group);

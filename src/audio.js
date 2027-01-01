@@ -1,42 +1,42 @@
-// All sound is made here with Web Audio: no files to download.
-let ctx, out, music, on = true, step = 0, next = 0, timer;
-const PENTA = [0, 2, 4, 7, 9], hz = (m) => 440 * 2 ** ((m - 69) / 12);
+// Plays the music and sound effects that tools/make-sound.py makes.
+let ctx, out, tune, began = 0, info, clips, on = true;
+const LOUD = .8;
+// Fetch early, so the band is ready by the time someone presses play. The game carries on without sound if this fails.
+const files = Promise.all([fetch('data/sound.json').then((r) => r.json()), ...['sounds', 'music'].map((f) => fetch(`data/${f}.mp3`).then((r) => r.arrayBuffer()))]).catch(() => null);
 
-function tone(f, t, len, type, vol, to = out, slide) {
-  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + len);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0008, t + len);
-  o.connect(g).connect(to); o.start(t); o.stop(t + len + .02);
-}
 export function start() {
   if (ctx) return ctx.resume();
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  out = ctx.createGain(); out.gain.value = on ? .5 : 0; out.connect(ctx.destination);
-  music = ctx.createGain(); music.gain.value = .3; music.connect(out);
-  next = ctx.currentTime + .1; timer = setInterval(tick, 90);
+  out = ctx.createGain(); out.gain.value = on ? LOUD : 0; out.connect(ctx.destination); tune = ctx.createGain(); tune.gain.value = .42; tune.connect(out);
+  files.then(async (got) => {
+    if (!got) return; const small = new OfflineAudioContext(2, 1, 32000), read = (b) => new Promise((ok, no) => small.decodeAudioData(b, ok, no)); // unpacked at 32 kHz, to save an iPad some memory
+    clips = await read(got[1]); info = got[0]; const song = await read(got[2]), s = ctx.createBufferSource();
+    s.buffer = song; s.loop = true; s.loopStart = info.start; s.loopEnd = info.end; s.connect(tune); began = ctx.currentTime + .05; s.start(began, info.start);
+  }).catch(() => {});
 }
-export const toggle = () => { on = !on; if (out) out.gain.setTargetAtTime(on ? .5 : 0, ctx.currentTime, .03); return on; };
+export const toggle = () => { on = !on; if (out) out.gain.setTargetAtTime(on ? LOUD : 0, ctx.currentTime, .03); return on; };
 export const pause = (p) => ctx && (p ? ctx.suspend() : ctx.resume());
 
-// A bouncy four-chord stroll, 116 beats a minute, with a melody that varies each time round.
-const CH = [[53, 57, 60, 64], [50, 53, 57, 60], [55, 58, 62, 65], [48, 52, 55, 58]], TUNE = [12, 0, 16, 14, 0, 12, 9, 0, 7, 0, 9, 12, 0, 9, 0, 0];
-function tick() {
-  if (ctx.state !== 'running') return;
-  while (next < ctx.currentTime + .25) {
-    const e = step % 8, bar = Math.floor(step / 8), c = CH[bar % 4], sw = e % 2 ? .035 : 0, t = next + sw;
-    if (e === 0 || e === 3 || e === 4) tone(hz(c[e === 3 ? 2 : 0] - 12), t, .26, 'triangle', .5, music);
-    if (e === 2 || e === 6 || e === 7) for (const n of c.slice(1)) tone(hz(n + 12), t, .12, 'square', .045, music);
-    const m = TUNE[(step + (bar % 8 > 3 ? 5 : 0)) % 16]; if (m && bar % 8 !== 7) tone(hz(c[0] + 12 + m), t, .24, 'sine', .3, music);
-    if (e % 2) tone(7000, t, .025, 'square', .02, music);
-    next += 60 / 116 / 2; step++;
-  }
+function play(name, vol, { rate = 1, pan = 0, cut } = {}) {
+  if (!clips) return; const c = info.sounds[name], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = clips; s.playbackRate.value = rate; g.gain.value = vol; let end = s.connect(g);
+  if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; end = end.connect(f); }
+  if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
+  end.connect(out); s.start(0, c.at, c.len);
 }
-let run = 0, last = 0;
-export function pop(rel) { // rel: how big the thing is next to the ball, 0 to 1. Quick pickups climb the scale.
-  if (!ctx) return; const t = ctx.currentTime; if (t - last < .03) return;
-  run = t - last < .7 ? run + 1 : 0; last = t; const n = Math.min(run, 14), f = hz(72 - rel * 16 + PENTA[n % 5] + 12 * Math.floor(n / 5));
-  tone(f, t, .13, 'triangle', .35, out, f * 1.5);
+function duck(t) { const g = tune.gain, n = ctx.currentTime; g.setTargetAtTime(.2, n, .05); g.setTargetAtTime(.42, n + t, .4); } // the band makes room for a fanfare
+
+// Picking something up is a soft low pluck. It always fits the chord the band is on, and it is never the same twice running.
+const WOODS = ['marimba', 'pizzicato_strings', 'acoustic_guitar_nylon'];
+let last = 0, busy = 0, note = 48;
+export function pop(rel) { // rel: how big the thing is next to the ball, 0 to 1. Bigger is lower.
+  if (!clips) return; const t = ctx.currentTime; if (t - last < .07) return;
+  busy = busy * Math.exp((last - t) / .6) + 1; last = t; // in a busy patch, each one gets quieter
+  const bar = began ? Math.floor((t - began) / info.bar) % info.chords.length : 0, chord = info.chords[Math.max(0, bar)], mid = 54 - rel * 14, fits = [];
+  for (let n = 36; n <= 60; n++) if (n !== note && chord.includes(n % 12) && Math.abs(n - mid) < 7) fits.push(n);
+  note = fits[Math.floor(Math.random() * fits.length)] ?? 48; const base = note < 45 ? 41 : note < 52 ? 48 : 55;
+  play(WOODS[Math.floor(Math.random() * 3)] + base, (.2 + .12 * rel) / Math.sqrt(busy) * (.85 + Math.random() * .3), { rate: 2 ** ((note - base + Math.random() * .12 - .06) / 12), pan: Math.random() * .6 - .3, cut: 1500 });
 }
-export function thud() { if (!ctx) return; tone(130, ctx.currentTime, .2, 'triangle', .7, out, 45); }
-export function crunch(big) { if (!ctx) return; const t = ctx.currentTime; tone(big ? 90 : 150, t, .35, 'sawtooth', .22, out, 40); for (const [i, n] of [60, 64, 67].entries()) tone(hz(n + (big ? 0 : 12)), t + i * .04, .25, 'triangle', .2); }
-export function fanfare() { if (!ctx) return; const t = ctx.currentTime; for (const [i, n] of [60, 64, 67, 72, 76, 79].entries()) tone(hz(n), t + i * .08, .5, 'square', .09); }
-export function whoosh() { if (!ctx) return; tone(220, ctx.currentTime, .25, 'sine', .25, out, 660); }
+export function thud() { if (ctx) play('thud', .4, { rate: .9 + Math.random() * .2 }); }
+export function crunch(big) { if (ctx) play('crunch', big ? .5 : .32, { rate: (big ? .8 : 1.05) + Math.random() * .12 }); }
+export function fanfare(land) { if (!clips) return; duck(land ? 2.4 : 1); play(land ? 'land' : 'grow', land ? .5 : .32); }
+export function whoosh() { if (ctx) play('whoosh', .22, { rate: .9 + Math.random() * .2 }); }

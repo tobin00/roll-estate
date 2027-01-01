@@ -4,13 +4,6 @@ import { feel } from './props.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
-const C = new THREE.Color();
-
-// Capitol Hill rowhouse paint, then federal stone, then downtown offices.
-const HOUSE = ['#d9775f', '#c65f4e', '#e9a66b', '#f2d9a0', '#8fb7a5', '#7fa6c9', '#e8c4b4', '#b86a5c', '#f1ead9', '#a9c08a', '#d98fa0', '#e3b04f'];
-const BLOCK = ['#d8b594', '#c9836b', '#e6d5b8', '#cdbfae', '#b9c4bd', '#dfc3a3'];
-const OFFICE = ['#d9dfe2', '#b9cbd6', '#e9e1d2', '#c7d3cf', '#d6cbbd'];
-const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
 export function inPoly(p, x, z) { // p is [x, z, x, z, ...]
   let hit = false;
@@ -98,34 +91,62 @@ function strips(roads, extra, color, kind, order) {
 // ---------- Buildings: one mesh per 400 m square, each building a known run of its index buffer ----------
 
 // see: xyz is the ball, w its radius. Buildings between the eye and the ball open up so it is never hidden.
-export const atlas = { value: null }, leaves = { value: null };
+export const atlas = { value: null }, leaves = { value: null }, photos = { value: null };
 export const see = { value: new THREE.Vector4(0, 0, 0, 0) };
+// Leaves that would hide the ball, or fill the screen, fade out. The trunk stays, so you can see what you might bump into.
+const CLEAR = `
+  #ifdef USE_INSTANCING
+  if (see.w > 0. && wall.x < -3.5) { float high = length(instanceMatrix[1].xyz); vec3 mid = instanceMatrix[3].xyz + vec3(0., high * .6, 0.), toBall = see.xyz - cameraPosition;
+    float along = clamp(dot(mid - cameraPosition, toBall) / dot(toBall, toBall), 0., 1.); vClear = smoothstep(.95, 1.35, distance(mid, cameraPosition + toBall * along) / (high * .42 + see.w * 1.5)); }
+  #endif
+`;
+export async function loadPhotos() { // walls.webp is a stack of square photos
+  const img = await new THREE.ImageLoader().loadAsync('data/walls.webp'), n = img.width, k = img.height / n, c = document.createElement('canvas'); c.width = n; c.height = img.height;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  const t = new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0, 0, n, img.height).data.buffer), n, n, k);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
 // cut: for the city itself. leafy: also draws tree cards, which are see-through between the leaves.
 export function cityMaterial(cut, leafy) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; -2 to -3 is a place in the props picture, -4 to -5 in the trees picture
-    s.uniforms.see = see; s.uniforms.atlas = atlas; s.uniforms.leaves = leaves;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; uniform vec4 see; uniform sampler2D atlas; uniform sampler2D leaves;')
+  m.onBeforeCompile = (s) => { // wall: metres along a wall and up it, for windows. x = -1 means plain; -2 to -3 is a place in the props picture, -4 to -5 in the trees picture, below -10 is metres along a wall or roof with no windows.
+    // The colour's fourth number says what a building is made of: 10 times its place in KINDS in tools/bake-looks.py.
+    s.uniforms.see = see; s.uniforms.atlas = atlas; s.uniforms.leaves = leaves; s.uniforms.photos = photos;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; vClear = 1.;${leafy ? CLEAR : ''} ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see; uniform sampler2D atlas; uniform sampler2D leaves; uniform sampler2DArray photos;\nconst float SIZE[12] = float[12](2., 2.6, 2.6, 3.2, 2.6, 4., 5., 4., 4.5, 4., 4., 5.);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vW.x < -3.5) normal = normalize(vNormal);')
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${cut ? `vec3 toBall = see.xyz - cameraPosition; float along = dot(vQ - cameraPosition, toBall) / dot(toBall, toBall);
         if (along > 0. && along < .97) { float off = length(vQ - cameraPosition - toBall * along) / see.w;
           if (off < 1.15 || (off < 1.6 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard; }` : ''}
         ${leafy ? `vec2 at = vec2(-vW.x - 4., vW.y); vec4 leaf = texture2D(leaves, at);
-        if (vW.x < -3.5) { float far = max(0., log2(max(length(dFdx(at)), length(dFdy(at))) * 2048.)); // leaves thin out as they shrink, so ask less of them
+        if (vW.x < -3.5 && vW.x > -9.) { if (vClear < 1. && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) >= vClear) discard;
+          float far = max(0., log2(max(length(dFdx(at)), length(dFdy(at))) * 2048.)); // leaves thin out as they shrink, so ask less of them
           if (leaf.a * (1. + far * .3) < .45) discard; diffuseColor.rgb *= leaf.rgb * 1.1; }` : ''}
         ${cut ? '' : `vec3 pic = texture2D(atlas, vec2(-vW.x - 2., vW.y)).rgb;
         if (vW.x < -1.5 && vW.x > -3.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
+        #ifdef USE_COLOR_ALPHA
+        float kind = floor(vColor.a * 25.5 + .5); vec2 spot = vW.x < -9. ? vec2(-vW.x - 10., vW.y) : vW;
+        vec3 grain = texture(photos, vec3(spot.x, -spot.y, 0.) / vec3(vec2(SIZE[int(min(kind, 11.))]), 1.) + vec3(0., 0., kind > 10.5 ? 6. : kind)).rgb * 2.;
+        if (kind < 11.5 && (vW.x >= 0. || vW.x < -9.)) diffuseColor.rgb *= grain * grain;
+        if (kind > 1.5 && kind < 3.5) diffuseColor.rgb *= 1.22; // pale stone glows in the sun
         if (vW.x >= 0.) {
-          vec2 c = vW / vec2(2.5, 3.2), f = abs(fract(c) - vec2(.5, .55)); float px = max(fwidth(c.x), fwidth(c.y));
-          float win = smoothstep(.24 + px, .24 - px, f.x) * smoothstep(.29 + px, .29 - px, f.y);
-          float sill = smoothstep(.29 + px, .29 - px, f.x) * smoothstep(.35 + px, .35 - px, f.y);
-          float near = smoothstep(.9, .3, px);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .5 + .5, (sill - win) * near * .75);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .25, .36), mix(.3, win, near) * .85);
-          diffuseColor.rgb *= .8 + .2 * smoothstep(0., 2.5, vW.y);
-        }`);
+          vec2 c = vW / vec2(2.5, 3.2), g = fract(c) - vec2(.5, .55), f = abs(g), id = floor(c); float px = max(fwidth(c.x), fwidth(c.y)), near = smoothstep(.9, .3, px);
+          bool glass = kind > 10.5, stone = kind > 1.5 && kind < 4.5; // offices, then the grand stone ones with tall windows, then houses
+          vec2 half_ = glass ? vec2(.46, .36) : stone ? vec2(.19, .33) : vec2(.2, .28);
+          float win = smoothstep(half_.x + px, half_.x - px, f.x) * smoothstep(half_.y + px, half_.y - px, f.y);
+          float frame = smoothstep(half_.x + .035 + px, half_.x + .035 - px, f.x) * smoothstep(half_.y + .03 + px, half_.y + .03 - px, f.y) - win;
+          float lintel = glass ? 0. : smoothstep(half_.x + .1 + px, half_.x + .1 - px, f.x) * smoothstep(.035 + px, .035 - px, abs(f.y - half_.y - .055));
+          float bars = glass ? 0. : max(smoothstep(.012 + px, .012 - px, abs(g.y - .02)), smoothstep(.01 + px, .01 - px, f.x)) * smoothstep(.1, .02, px);
+          float luck = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
+          vec3 pane = mix(vec3(.05, .08, .13), vec3(.3, .42, .52), clamp(g.y + .4 + luck * .25, 0., 1.)); // a little sky in the glass
+          if (!glass && luck > .72) pane = mix(pane, vec3(.75, .7, .6), step(.02, g.y) * .7); // some blinds are down
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .75, .68), max(lintel * (stone ? .25 : .7), glass ? 0. : frame * .85) * near);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, vec3(.8), bars * .8 * win), mix(half_.x * half_.y * 2.6, win, near) * .94);
+          diffuseColor.rgb *= 1. - .28 * smoothstep(.06, 0., g.y - half_.y + .05) * step(half_.y - .05, g.y) * win * near; // shade under the lintel
+          diffuseColor.rgb *= .78 + .22 * smoothstep(0., 2.5, vW.y);
+        }
+        #endif`);
   };
   m.customProgramCacheKey = () => 'city' + !!cut + !!leafy;
   return m;
@@ -133,11 +154,12 @@ export function cityMaterial(cut, leafy) {
 
 class Chunk {
   pos = []; nor = []; col = []; wall = []; idx = [];
-  v(x, y, z, n, c, u = -1, w = 0) { this.pos.push(x, y, z); this.nor.push(n[0] * 127, n[1] * 127, n[2] * 127, 0); this.col.push(c.r * 255, c.g * 255, c.b * 255, 255); this.wall.push(u, w); return this.pos.length / 3 - 1; }
+  v(x, y, z, n, c, u = -1, w = 0) { this.pos.push(x, y, z); this.nor.push(n[0] * 127, n[1] * 127, n[2] * 127, 0); this.col.push(c.r * 255, c.g * 255, c.b * 255, c.kind * 10); this.wall.push(u, w); return this.pos.length / 3 - 1; }
   tri(a, b, c, col) { // flat, double sided
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((k) => k / l * (n[1] < -1e-6 ? -1 : 1));
-    this.idx.push(this.v(...a, n, col), this.v(...b, n, col), this.v(...c, n, col));
+    const at = (p) => Math.abs(n[1]) > .7 ? [p[0] - this.ox, p[2] - this.oz] : [Math.abs(n[2]) > Math.abs(n[0]) ? p[0] - this.ox : p[2] - this.oz, p[1]];
+    for (const p of [a, b, c]) { const [u, w] = at(p); this.idx.push(this.v(...p, n, col, -10 - Math.max(0, u), w)); }
   }
 }
 
@@ -149,7 +171,7 @@ function addBlock(ch, k, wallCol, roofCol, windows) {
     if (l < .01) continue;
     const nn = [(z2 - z1) / l * sign, 0, -(x2 - x1) / l * sign], win = windows && l > 1.8;
     // start each wall half a bay in, so windows sit in from the corners
-    const bays = Math.max(1, Math.round(l / 2.5)) * 2.5, u0 = win ? 0 : -1, u1 = win ? bays : -1;
+    const bays = Math.max(1, Math.round(l / 2.5)) * 2.5, u0 = win ? 0 : -10, u1 = win ? bays : -10 - l;
     const a = ch.v(x1, bottom, z1, nn, wallCol, u0, bottom), b = ch.v(x2, bottom, z2, nn, wallCol, u1, bottom), c = ch.v(x2, eave, z2, nn, wallCol, u1, eave), d = ch.v(x1, eave, z1, nn, wallCol, u0, eave);
     ch.idx.push(a, b, c, a, c, d); u += l;
   }
@@ -160,13 +182,13 @@ function addBlock(ch, k, wallCol, roofCol, windows) {
     const ring = (t) => { const s = Math.cos(t * Math.PI / 2), y = eave + (top - eave) * Math.sin(t * Math.PI / 2); return (i) => [cx + (p[i * 2] - cx) * s, y, cz + (p[i * 2 + 1] - cz) * s]; };
     for (let r = 0; r < 4; r++) { const A = ring(r / 4), B = ring((r + 1) / 4); for (let i = 0; i < n; i++) { const j = (i + 1) % n; ch.tri(A(i), A(j), B(j), roofCol); if (r < 3) ch.tri(A(i), B(j), B(i), roofCol); } }
   } else {
-    const o = ch.pos.length / 3, y = roof ? (eave + top) / 2 : top; for (let i = 0; i < n; i++) ch.v(p[i * 2], y, p[i * 2 + 1], [0, 1, 0], roofCol);
+    const o = ch.pos.length / 3, y = roof ? (eave + top) / 2 : top; for (let i = 0; i < n; i++) ch.v(p[i * 2], y, p[i * 2 + 1], [0, 1, 0], roofCol, -10 - (p[i * 2] - bx0), p[i * 2 + 1] - bz0);
     for (const t of triangulate(p)) ch.idx.push(o + t[0], o + t[1], o + t[2]);
   }
 }
 
 export async function loadCity(onProgress) {
-  const raw = await (await fetch('data/dc.json')).json();
+  const [raw, looks] = await Promise.all(['dc', 'looks'].map(async (f) => (await fetch(`data/${f}.json`)).json()));
   onProgress?.(.4); await new Promise((r) => setTimeout(r));
   const sc = (a) => a.map((v) => v / 10);
   const group = new THREE.Group();
@@ -193,17 +215,18 @@ export async function loadCity(onProgress) {
     vol = Math.min(vol, (x1 - x0) * (z1 - z0) * h); // stacked and overlapping blocks count once
     const ck = key(Math.floor(cx / CHUNK), Math.floor(cz / CHUNK));
     if (!chunks.has(ck)) chunks.set(ck, new Chunk());
-    const ch = chunks.get(ck), mark = marks.get(r.id), id = hash(r.id), area = vol / Math.max(1, h);
-    const pal = mark ? ['#fbf8f0'] : area < 260 && h < 17 ? HOUSE : h > 26 ? OFFICE : BLOCK;
-    const wall = new THREE.Color(pal[id % pal.length]).multiplyScalar(.94 + (id >>> 8) % 100 / 800), roof = mark ? new THREE.Color('#e6e6de') : new THREE.Color(['#8b8791', '#a39a94', '#75707c', '#9a6f63'][(id >>> 5) % 4]);
+    const ch = chunks.get(ck), mark = marks.get(r.id), look = looks[r.id];
+    // look: kind, colour, roof kind, roof colour, in hex
+    const paint = (i, color) => Object.assign(new THREE.Color(color ?? '#' + look.slice(i + 1, i + 7)), { kind: parseInt(look[i], 16) });
+    const wall = paint(0), roof = mark ? paint(7, '#eceae2') : paint(7); ch.ox = x0; ch.oz = z0;
     const start = ch.idx.length, vstart = ch.pos.length / 3;
-    for (const k of blocks) addBlock(ch, k, k[4] && !mark ? C.set(k[4]).clone() : wall, k[5] && !mark ? C.set(k[5]).clone() : roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4));
+    for (const k of blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4));
     for (const [pos, ix] of r.m ?? []) for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;
       ch.tri(...t, flat && !mark ? roof : wall);
     }
-    list.push({ id: r.id, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: feel(vol, long, h), ck, start, count: ch.idx.length - start, vstart, vcount: ch.pos.length / 3 - vstart, alive: true });
+    list.push({ id: r.id, kind: wall.kind, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: feel(vol, long, h), ck, start, count: ch.idx.length - start, vstart, vcount: ch.pos.length / 3 - vstart, alive: true });
   }
   onProgress?.(.8); await new Promise((r) => setTimeout(r));
   const mat = cityMaterial(true);
@@ -240,9 +263,10 @@ export async function loadCity(onProgress) {
   // Trees
   const trees = [], treeGrid = new Map();
   for (let i = 0; i < raw.trees.length; i += 3) {
-    const x = raw.trees[i] / 10, z = raw.trees[i + 1] / 10, h = Math.max(2.5, raw.trees[i + 2] / 10);
+    const x = raw.trees[i] / 10, z = raw.trees[i + 1] / 10, tall = Math.max(2.5, raw.trees[i + 2] / 10);
     const basin = x < -2900 && x > -4600 && z > -420; // the cherry trees around the Tidal Basin
-    const t = { x, z, h, i: trees.length, pink: basin || i % 27 === 0, alive: true, size: feel(h * h * h * .12, h * .55, h), vol: h * h * h * .12 };
+    if (!basin && i % 9 === 0) continue; // real trees, a third of them left out and the rest pruned, so the streets stay open
+    const h = tall * (basin ? .85 : .78), t = { x, z, h, i: trees.length, pink: basin || i % 27 === 0, alive: true, size: feel(h * h * h * .12, h * .55, h), vol: h * h * h * .12 };
     trees.push(t); const k = key(Math.floor(x / 100), Math.floor(z / 100)), a = treeGrid.get(k); a ? a.push(t) : treeGrid.set(k, [t]);
   }
 

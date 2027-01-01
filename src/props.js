@@ -181,7 +181,7 @@ const REAL = {
   citybus: ['City Bus', { where: 'road', n: 1.8 }],
   school: ['School Bus', { where: 'road', n: 1.5 }],
   decker: ['Tour Bus', { where: 'road', n: 1.4 }],
-  heli: ['Parked Helicopter', { where: 'park', n: .35 }],
+  heli: ['Parked Helicopter', { where: 'park', n: .12 }],
   balloon: ['Hot Air Balloon', { where: 'park', n: 1.5 }],
   crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };
