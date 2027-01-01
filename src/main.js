@@ -87,7 +87,7 @@ function takeBuilding(b) {
   at.set(b.cx, b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
   ball.stick(city.lift(b), at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
   got(b.name ?? (b.h < 17 && b.vol < 4000 ? 'Rowhouse' : b.h > 26 ? 'Office Block' : 'Building')); audio.crunch(b.size > ball.d * .4);
-  if (b.mark) { sold(b.name, 'You rolled up a landmark', 3.6); audio.fanfare(); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
+  if (b.mark) { sold(b.name, `You rolled up landmark ${owned()} of ${city.landmarks.length}`, 3.6); audio.fanfare(); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
   else if (b.name && b.size > ball.d * .22) sold(b.name, 'You rolled up', 1.5);
 }
 function bump(speed) {
@@ -187,13 +187,15 @@ function view(dt, snap) {
 // ---------- Signs ----------
 let soldT = 0;
 function sold(name, small, t, plain) { const el = $('sold'); el.querySelector('small').textContent = small; el.querySelector('strong').textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.toggle('plain', !!plain); el.classList.add('on'); soldT = t; }
-function marks() { $('marks').replaceChildren(...city.landmarks.map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : say(b.size / BITE)) : 'SOLD'; li.append(s); return li; })); }
+// The goal: every landmark, smallest first, with the size you need to be.
+const owned = () => city.landmarks.filter((l) => !l.alive).length;
+function marks() { $('marks').firstElementChild.textContent = `Landmarks: ${owned()} of ${city.landmarks.length}`; $('marks').lastElementChild.replaceChildren(...[...city.landmarks].sort((a, b) => a.size - b.size).map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : `at ${say(b.size / BITE)}`) : 'SOLD'; li.append(s); return li; })); }
 let shown = '', lastReady = -1;
 function hud(dt) {
   where(dt);
   const d = ball.d, s = say(d); if (s !== shown) $('dia').textContent = shown = s;
   while (goal < GOALS.length && d >= GOALS[goal][0]) { sold(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8, true); audio.fanfare(); goal++; }
-  const a = goal ? GOALS[goal - 1][0] : START_D, b = GOALS[goal]?.[0]; $('goal').textContent = b ? `Next: ${say(b).replace(/\.0+(?= )/, '')}` : 'Take the landmarks'; $('bar').style.transform = `scaleX(${b ? Math.log(d / a) / Math.log(b / a) : 1})`;
+  const a = goal ? GOALS[goal - 1][0] : START_D, b = GOALS[goal]?.[0]; $('goal').textContent = b ? `Next: ${say(b).replace(/\.0+(?= )/, '')}` : 'Landmark time'; $('bar').style.transform = `scaleX(${b ? Math.log(d / a) / Math.log(b / a) : 1})`;
   const ready = city.landmarks.filter((l) => l.alive && canTake(l.size)).length; if (ready !== lastReady) { lastReady = ready; marks(); }
   if (gotT > 0 && (gotT -= dt) <= 0) $('got').textContent = ''; if (soldT > 0 && (soldT -= dt) <= 0) $('sold').classList.remove('on');
   $('dash').classList.toggle('wait', dashWait > 0); idle += dt; $('tow').classList.toggle('call', idle > 14);
@@ -211,7 +213,12 @@ function where(dt) {
   here = s; const [hood, streets] = s.split('|'), el = $('where'); el.firstElementChild.textContent = hood; el.lastElementChild.textContent = streets;
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function win() { sold('The whole neighborhood', `${count.toLocaleString()} things in ${mmss(clock)}. You own`, 9); audio.fanfare(); }
+function win() {
+  state = 'won'; $('sold').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(); $('again').focus();
+  $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.`;
+}
+$('again').onclick = () => location.reload();
+$('on').onclick = () => { $('won').hidden = true; $('hud').hidden = false; state = 'play'; $('on').blur(); };
 
 // ---------- Autopilot, for testing: heads for the best thing in reach ----------
 let botT = 0, botAt = null;
@@ -259,7 +266,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 $('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow(); }; $('mute').onclick = (e) => e.currentTarget.classList.toggle('off', !audio.toggle()); $('dash').addEventListener('pointerdown', dash);
 
 function begin() {
-  $('title').hidden = true; $('hud').hidden = false; state = 'play'; items.stream(ball.pos.x, ball.pos.z, ball.d); marks(); view(0, true); $('play').blur();
+  $('title').hidden = true; $('hud').hidden = false; state = 'play'; items.stream(ball.pos.x, ball.pos.z, ball.d); marks(); view(0, true); $('play').blur(); sold('Roll up all five landmarks', 'To win', 4.5, true);
 }
 $('play').onclick = () => { audio.start(); begin(); };
 

@@ -16,7 +16,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 #bar { display: block; height: 100%; width: 100%; background: var(--leaf); transform-origin: 0 0; transform: scaleX(0); }
 #where { top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: var(--leaf); color: #fff; padding: 7px 18px 8px; border-radius: 5px; box-shadow: inset 0 0 0 2px var(--leaf), inset 0 0 0 3.5px #fff; text-align: center; white-space: nowrap; pointer-events: none; }
 #where b { display: block; font: 400 1.12rem/1.15 'Titan One'; } #where span { font-size: .84rem; }
-#marks { top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); margin: 0; padding: 10px 14px; list-style: none; background: color-mix(in srgb, var(--paper) 88%, transparent); border-radius: 6px; font-size: .88rem; }
+#marks ol { margin: 2px 0 0; padding: 0; list-style: none; } #marks > b { font: 400 1rem 'Titan One'; }
+#marks { top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); padding: 10px 14px; background: color-mix(in srgb, var(--paper) 88%, transparent); border-radius: 6px; font-size: .88rem; }
 #marks li { display: flex; justify-content: space-between; gap: 14px; }
 #marks li span { opacity: .6; font-variant-numeric: tabular-nums; }
 #marks li.ok span { color: var(--leaf); opacity: 1; }
@@ -42,6 +43,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 #sold.on em { animation: stamp .28s .12s backwards cubic-bezier(.2, 1.6, .5, 1); } @keyframes stamp { from { transform: scale(3); opacity: 0; } }
 #sold.plain em { display: none; }
 
+#won { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; } #won .sign { text-align: center; } #won h2 { font: 400 clamp(2.6rem, 11vw, 4rem)/.9 'Titan One'; margin: 10px 0 16px; }
+#won button { background: var(--sun); padding: 13px 20px 14px; border-radius: 6px; width: 100%; margin-top: 18px; } #won #on { background: var(--paper); margin-top: 10px; }
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 max(24px, 8vw) 5vh; }
 .sign, .rider { position: relative; background: var(--red); color: var(--paper); border-radius: 8px; box-shadow: inset 0 0 0 6px var(--red), inset 0 0 0 9px var(--paper); width: min(430px, 100%); }
 .sign { padding: 30px 34px 30px; } .sign p { margin: 0; font-size: 1.05rem; } .sign h1 { font: 400 clamp(4rem, 17vw, 6.6rem)/.86 'Titan One'; margin: 8px 0 22px; }
@@ -50,7 +53,9 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .post { position: absolute; left: calc(max(24px, 8vw) + 46px); top: 0; bottom: 0; width: 22px; background: var(--paper); box-shadow: 4px 0 0 #d9cbb1; }
 #credit { position: fixed; left: 0; right: 0; bottom: 0; padding: 3px 10px calc(3px + env(safe-area-inset-bottom)); font-size: .68rem; text-align: center; color: #33415f; background: #ffffff8c; } #credit a { color: inherit; }
 @media (max-width: 900px) { #where { top: auto; bottom: calc(50px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; } #where b { font-size: .95rem; } #where span { font-size: .74rem; } #got { bottom: calc(112px + env(safe-area-inset-bottom)); } #fps { bottom: 104px; } #arrow { top: 120px; } }
-@media (max-width: 640px) { #marks li b { display: none; } #marks { font-size: .76rem; padding: 7px 10px; } #size { min-width: 132px; padding: 6px 12px 9px; } #dia { font-size: 1.7rem; } #buttons { top: calc(max(14px, env(safe-area-inset-top)) + 88px); } #arrow { top: 150px; } #credit { font-size: .55rem; } .rider { font-size: .92rem; } }
+@media (max-width: 640px) { #marks { font-size: .74rem; padding: 7px 10px; } #marks > b { font-size: .85rem; } #size { min-width: 132px; padding: 6px 12px 9px; } #dia { font-size: 1.7rem; } #buttons { top: calc(max(14px, env(safe-area-inset-top)) + 126px); } #arrow { top: 196px; } #credit { font-size: .55rem; } .rider { font-size: .92rem; } }
 @media (max-height: 560px) { .rider { display: none; } .sign { padding: 20px 30px; } .sign h1 { font-size: 3.4rem; } .sign h1 br { display: none; } #title { padding-bottom: 20px; } }
 @media (prefers-reduced-motion: reduce) { #got.pop, #sold.on em { animation: none; } }
 .touch #fps { right: auto; left: calc(12px + env(safe-area-inset-left)); bottom: 104px; text-align: left; }
+@media (max-width: 640px) { #sold { padding-top: 186px; } }
+@media (max-height: 560px) { #won .sign { padding: 16px 30px 20px; } #won h2 { font-size: 2.3rem; margin: 6px 0 8px; } #won h2 br { display: none; } #won .sign p { font-size: .9rem; } #won button { margin-top: 10px; padding: 9px 20px 10px; } #won { padding-bottom: 40px; } }
