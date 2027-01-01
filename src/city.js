@@ -228,11 +228,12 @@ class Chunk {
     this.col[i * 4] = c.r * 255; this.col[i * 4 + 1] = c.g * 255; this.col[i * 4 + 2] = c.b * 255; this.col[i * 4 + 3] = c.kind * 10; this.wall[i * 2] = u; this.wall[i * 2 + 1] = w; return i;
   }
   tris(...t) { if (this.m + t.length > this.idx.length) this.grow('idx', this.idx.length * 2); for (const k of t) this.idx[this.m++] = k; }
-  tri(a, b, c, col) { // flat, double sided
+  tri(a, b, c, col, windows) { // flat, double sided
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((k) => k / l * (n[1] < -1e-6 ? -1 : 1));
     const at = (p) => Math.abs(n[1]) > .7 ? [p[0] - this.ox, p[2] - this.oz] : [Math.abs(n[2]) > Math.abs(n[0]) ? p[0] - this.ox : p[2] - this.oz, p[1]];
-    for (const p of [a, b, c]) { const [u, w] = at(p); this.tris(this.v(...p, n, col, -10 - Math.max(0, u), w)); }
+    const P = [a, b, c].map(at), wide = (i) => Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])), win = windows && Math.abs(n[1]) < .1 && wide(0) > 5 && wide(1) > 5.5; // only walls big enough to have some
+    [a, b, c].forEach((p, i) => { const [u, w] = P[i]; this.tris(this.v(...p, n, col, win ? Math.max(0, u) : -10 - Math.max(0, u), w)); });
   }
 }
 
@@ -353,7 +354,7 @@ export async function loadCity(plan, onProgress) {
     for (const [pos, ix, color] of r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(color ? -3 : 0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;
-      ch.tri(...t, own ?? (flat && !mark ? roof : wall));
+      ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && !mark && r.id !== 'w766761337');
     } }
     list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
   }

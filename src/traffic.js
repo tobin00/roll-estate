@@ -32,7 +32,7 @@ export class Traffic {
       const dx = B.x - o.px, dz = B.z - o.pz, L = Math.hypot(dx, dz), ahead = dx * o.hx + dz * o.hz, side = Math.abs(dz * o.hx - dx * o.hz), big = d > o.t.size * 1.1; let go = o.best; o.calm -= dt;
       if (!big && ahead > 0 && ahead < o.t.r + d / 2 + 2 + o.speed * .9 && side < d / 2 + 1.5) { go = 0; if (o.calm < 0 && d > .25) { o.calm = 5 + Math.random() * 5; say?.(o, any(HONK)); } }
       else if (big && L < d * 2.5 + 14) { go = o.best * 1.7; if (ahead > 0 && !(o.fled > 0)) { this.turnInto(o, o.s, -o.d, 1 - o.q / o.len); o.fled = 4; if (Math.random() < .5) say?.(o, any(FLEE)); } }
-      o.fled -= dt; for (const c of cars) if (c !== o) { const x = c.px - o.px, z = c.pz - o.pz, f = x * o.hx + z * o.hz; if (f > 0 && f < o.t.r + c.t.r + 1.5 + o.speed * .5 && Math.abs(z * o.hx - x * o.hz) < 1.7 && c.hx * o.hx + c.hz * o.hz > .3) go = Math.min(go, Math.max(0, c.speed - .5)); }
+      o.fled -= dt; for (const c of cars) if (c !== o) { const x = c.px - o.px, z = c.pz - o.pz, f = x * o.hx + z * o.hz; if (f > 0 && f < o.t.r + c.t.r + 1.5 + o.speed * .5 && Math.abs(z * o.hx - x * o.hz) < 1.7 && c.hx * o.hx + c.hz * o.hz > .3) go = Math.min(go, f < o.t.r + c.t.r + .5 ? c.speed * .4 : Math.max(0, c.speed - .5)); }
       o.speed += Math.max(-14 * dt, Math.min(5 * dt, go - o.speed)); o.q += o.speed * dt; if (o.q >= o.len) this.next(o); this.place(o, 1 - Math.exp(-dt * (1 + o.speed * .45))); sit(o); }
     if (cars.length < MANY && d > .2) for (let i = 0; i < 2; i++) this.spawn(B.x, B.z, !this.begun); if (cars.length > MANY * .7) this.begun = true;
   }
