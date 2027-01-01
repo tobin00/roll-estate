@@ -120,7 +120,6 @@ const REAL = {
   danger: ['Danger Sign'],
   handtruck: ['Hand Truck'],
   bucket: ['Green Bucket'],
-  bigfan: ['Giant Fan', { n: .5 }],
   // From Objaverse and Microsoft Rocketbox
   cap: ['Bottle Cap', { shop: 'bar pub nightclub' }],
   acorn: ['Acorn', { where: 'park' }],

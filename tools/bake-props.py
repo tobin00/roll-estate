@@ -104,7 +104,6 @@ PICKS = {
     'danger': ('signage_danger_highVoltage_a01', 60),
     'handtruck': ('handTruck_convertible_steel_red_a01', 1000),
     'bucket': ('cleaning_bucket_painted_a01', 320),
-    'bigfan': ('ventilation_ceilingFan_hvls_a01', 900),
     # Everyday things NVIDIA does not have, from Objaverse (each one's author is in public/credits.html) and Microsoft Rocketbox
     'compact': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'turn': 180, 'calm': 0.45, 'only': '^Compact|^Wheel_C', 'long': 3.9, 'align': 1}),
     'coupe': ('20f9af9b8a404d5cb022ac6fe87f21f5', 1500, {'turn': 180, 'calm': 0.45, 'only': '^Coupe|^Wheel_F', 'long': 4.5, 'align': 1}),
