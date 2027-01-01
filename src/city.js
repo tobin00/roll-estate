@@ -20,7 +20,7 @@ const areaOf = (p) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.lengt
 
 // ---------- Ground: land, park, water, island, pier, pavement and street, in one material ----------
 
-const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#5d5f64', '#5d5f64'];
+const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#686764', '#686764'];
 function groundMaterial(land, kerb) { // kerb: how wide the pavement is
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
@@ -53,7 +53,7 @@ function groundMaterial(land, kerb) { // kerb: how wide the pavement is
           if (vHalf > 4.6 && w < .6) { float lane = abs(abs(vLane.x) - (vHalf - 2.2) * .5); base *= 1. - .13 * smoothstep(.9, .1, lane); float t = .055 + w * .5; base = mix(base, vec3(.62), smoothstep(t + w, t, abs(e - 2.25)) * step(.35, fract(vLane.y / 6.1)) * .6 * smoothstep(.6, .2, w)); } }
         if (kind == 7) base = mix(base, vec3(.66, .65, .62) * (.7 + .5 * n * .5), smoothstep(.2 - w, .2 + w, abs(fract(vLane.x / 1.25) - .5)) * (.55 + .45 * smoothstep(.34, .6, texture2D(uNoise, vP * .41).g))); // a crossing
         if (kind == 5 || kind == 4) { vec2 j = abs(fract(vP / 1.5) - .5); float line = smoothstep(.492, .497, max(j.x, j.y)) * smoothstep(.1, .015, w); base *= 1. - .45 * line; base *= .93 + .14 * fract(sin(dot(floor(vP / 1.5), vec2(12.9, 78.2))) * 43758.5); }
-        if (road) { float wear = .55 + .45 * smoothstep(.35, .6, texture2D(uNoise, vP * .37).r); base = mix(base, vec3(.72, .5, .09), step(.45, fract(vLane.y / 7.)) * smoothstep(.075, .065, abs(vLane.x)) * step(.5, vLane.y) * wear); shineOf = vec2(.02, .35); }
+        if (kind == 6) { float wear = .55 + .45 * smoothstep(.35, .6, texture2D(uNoise, vP * .37).r); base = mix(base, vec3(.72, .5, .09), step(.45, fract(vLane.y / 7.)) * smoothstep(.075, .065, abs(vLane.x)) * step(.5, vLane.y) * wear); shineOf = vec2(.02, .35); }
         vec3 nn = w < .03 ? relief(up, h * smoothstep(.03, .006, w)) : up; outgoingLight = lit(base, nn, up, shineOf, 0.);
       }`);
   };

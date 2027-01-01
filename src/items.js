@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { key, leafDepth } from './city.js';
 import { nearOnly } from './light.js';
 import { live, walks, STRIDE } from './crowd.js';
+import { Traffic } from './traffic.js';
 
 const RATIO = 2.1, SMALLEST = .0095, CELL = 13, REACH = 62;
 const CAP = 420;
@@ -30,6 +31,7 @@ export class Items {
       const m = new THREE.InstancedMesh(geo, leafy, 3000); m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.castShadow = true; m.customDepthMaterial = leafy.shadow ??= leafDepth(); m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return { kind, mesh: m, data: asData({ geo }) };
     });
+    this.traffic = new Traffic(this, city);
     this.nearTrees = []; this.treeAt = null; this.treeCap = 6000;
     const named = (k) => this.trees.find((t) => t.kind === k), cherry = named('cherry'), own = { p: named('palm'), y: named('cypress') }, green = ['urban', 'oak', 'maple'].map(named), shade = ['#ffffff', '#e4ecd2', '#f3f0d8', '#d6e6cf', '#fbf3dc'].map((c) => new THREE.Color(c));
     for (const t of city.trees) { t.type = own[t.kind] ?? (t.pink ? cherry : green[(t.i * 7 + (t.i >> 5)) % green.length]); t.color = shade[t.i % (t.pink ? 1 : 5)]; }
@@ -78,7 +80,7 @@ export class Items {
   // Keep the right cells alive around (x, z) for a ball of diameter d.
   stream(x, z, d) {
     for (const b of this.bands) {
-      const on = b.size > d * .05 && b.size < Math.max(d * 5, 4.5), c = b.size * CELL, i = Math.floor(x / c), j = Math.floor(z / c);
+      if (b.loose) continue; const on = b.size > d * .05 && b.size < Math.max(d * 5, 4.5), c = b.size * CELL, i = Math.floor(x / c), j = Math.floor(z / c);
       if (!on) { if (b.cells.size) { b.cells.clear(); b.ci = 1e9; } continue; }
       if (i === b.ci && j === b.cj) continue;
       b.ci = i; b.cj = j; const n = Math.ceil(REACH / CELL);
@@ -101,8 +103,8 @@ export class Items {
   each(fn) { for (const b of this.bands) for (const c of b.cells.values()) for (const o of c.items) if (o.alive) fn(o); }
 
   step(dt, ball, pace, say) { // the living ones wander, stare and run
-    this.time += dt;
-    for (const b of this.bands) { if (!b.types.some((t) => t.mv)) continue; for (const c of b.cells.values()) for (const o of c.items) if (o.alive && o.t.mv) {
+    this.time += dt; this.traffic.step(dt, ball, say, this.sit);
+    for (const b of this.bands) { if (b.loose || !b.types.some((t) => t.mv)) continue; for (const c of b.cells.values()) for (const o of c.items) if (o.alive && o.t.mv) {
       live(o, dt, this.time, ball, pace, this.city, say); this.sit(o); const f = o.lean, k = o.rock; o.sx += -o.hx * f + o.hz * k; o.sz += -o.hz * f - o.hx * k;
     } }
   }
@@ -122,7 +124,7 @@ export class Items {
         const far = Math.hypot(o.px - x, o.pz - z) / R; if (far > 1) continue;
         const s = far > .85 ? (1 - far) / .15 : 1;
         if (t.legs) t.geo.attributes.gait.array[m.count] = (o.gait ?? 0) % 6.2832 + 10;
-        write(m.instanceMatrix.array, m.count++ * 16, o.px, (o.lift ?? 0) + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
+        write(m.instanceMatrix.array, m.count++ * 16, o.px, (t.where === 'water' ? Math.sin(this.time * 1.3 + o.ph) * t.h * .025 : o.lift ?? 0) + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
       }
     }
     for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; m.castShadow = t.size > d * .1; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; if (t.legs) { const g = t.geo.attributes.gait; g.clearUpdateRanges(); g.addUpdateRange(0, m.count); g.needsUpdate = true; } } }

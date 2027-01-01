@@ -10,14 +10,17 @@ import * as audio from './audio.js';
 import * as light from './light.js';
 import * as crowd from './crowd.js';
 import * as card from './card.js';
+import * as puff from './puff.js';
+import * as jobs from './jobs.js';
 
 // ---------- Rules ----------
 const START_D = .1;
 const BITE = .72;        // you can take anything that feels smaller than this share of the ball
 // How much of a thing's bulk the ball gains: more between a bench and a house, where small things run thin.
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
-const gain = (d) => .36 + .3 * ramp(.9, 1.8, d) * (1 - ramp(10, 18, d));
-const GAIN_CITY = .2;
+const lull = (d) => ramp(13, 20, d) * (1 - ramp(36, 60, d)); // downtown has little that is the right size for a ball this big, so each thing counts for more
+const gain = (d) => .36 + .3 * ramp(.9, 1.8, d) * (1 - ramp(10, 18, d)) + .3 * lull(d);
+const gainCity = (d) => .2 * (1 + 1.1 * lull(d));
 const top = (d) => 3.3 * d ** .74; // top speed in metres a second
 const GOALS = [[.3, 'On a roll'], [1, 'Rolling right along'], [3, 'Rolling deep'], [10, 'Steamroller'], [30, 'High roller'], [80, 'Rolling thunder'], [150, 'Roll model']];
 
@@ -30,7 +33,7 @@ renderer.setClearColor(SKY); renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(SKY, 100, 400);
 const camera = new THREE.PerspectiveCamera(52, 1, .01, 400);
-const sky = light.makeSky(noise()); scene.add(sky, ...light.lamps);
+const sky = light.makeSky(noise()); scene.add(sky, puff.cloud, ...light.lamps);
 
 // ---------- Resolution follows the frame rate ----------
 const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap;
@@ -81,9 +84,9 @@ function dash() { if (dashWait > 0 || state !== 'play') return; dashT = .45; das
 // ---------- Taking things ----------
 const talk = crowd.bubbles($('talk')), speak = (o, text) => { if (o.t.size > ball.d * .1 && Math.hypot(o.px - camera.position.x, o.pz - camera.position.z) < ball.d * 7 + o.t.size * 9 && (o.px - camera.position.x) * flat.x + (o.pz - camera.position.z) * flat.z > 0) talk.say(o, text); };
 const at = new THREE.Vector3(), half = new THREE.Vector3();
-const canTake = (size) => size < ball.d * BITE;
+const canTake = (size) => size < ball.d * (BITE + .15 * ramp(12, 18, ball.d) * (1 - ramp(28, 36, ball.d))); // a wider bite while the streets are only just wide enough
 let gotT = 0, biggest = START_D, idle = 0;
-function got(name, size, shape, place) { count++; bag.add(name, size, shape, place); idle = 0; biggest = Math.max(biggest, ball.d); const el = $('got'); el.textContent = name; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); gotT = 1.6; }
+function got(name, size, shape, place) { count++; bag.add(name, size, shape, place); idle = 0; biggest = Math.max(biggest, ball.d); const el = $('got'); el.textContent = name; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); gotT = 1.6; if (jobs.tell(name)) { ball.vol *= 1.13; sign(jobs.text(), 'Side job done. You grew a little!', 1.8); audio.fanfare(); puff.party(ball.pos, ball.d * .7); } }
 function takeItem(o) {
   const t = o.t; items.take(o); at.set(o.px, o.y + t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
   ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name, Math.max(t.r * 2, t.h), t.geo); audio.pop(Math.min(1, t.size / ball.d)); if (crowd.person(t) && Math.random() < .4) talk.say(o, crowd.caught(), (p) => p.copy(ball.pos).setY(ball.pos.y + ball.d * .58));
@@ -96,9 +99,9 @@ function takeTree(t) {
 const house = () => (city.plan.garages ? 'Victorian' : 'Rowhouse');
 function takeBuilding(b) {
   const data = city.lift(b), shape = { ...data, pos: data.pos.slice(), nor: data.nor.slice() }; at.set(b.cx, b.y + b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
-  if (b.wrap) ball.wrap(data); else ball.stick(data, at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
-  got(b.name ?? (b.h < 17 && b.vol < 4000 ? house() : b.h > 26 ? 'Office Block' : 'Building'), Math.max(b.x1 - b.x0, b.z1 - b.z0, b.h), shape, !!b.name); audio.crunch(b.size > ball.d * .4); light.stale();
-  if (b.mark) { sign(b.name, `Landmark ${owned()} of ${city.landmarks.length} rolled up`, 3.6); audio.fanfare(true); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
+  if (b.wrap) ball.wrap(data); else ball.stick(data, at, half); ball.vol += b.vol * 1.91 * gainCity(ball.d);
+  got(b.name ?? (b.h < 17 && b.vol < 4000 ? house() : b.h > 26 ? 'Office Block' : 'Building'), Math.max(b.x1 - b.x0, b.z1 - b.z0, b.h), shape, !!b.name); audio.crunch(b.size > ball.d * .4); light.stale(); if (b.h < ball.d * 3) puff.dust({ x: b.cx, z: b.cz }, b.y, Math.min(ball.d * 1.2, Math.max(b.x1 - b.x0, b.z1 - b.z0)), Math.min(ball.d, b.h));
+  if (b.mark) { sign(b.name, `Landmark ${owned()} of ${city.landmarks.length} rolled up`, 3.6); audio.fanfare(true); puff.party(ball.pos, ball.d); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
   else if (b.name && b.size > ball.d * .22) sign(b.name, 'You rolled up', 1.5);
 }
 function bump(speed) {
@@ -178,10 +181,10 @@ function wedged(x, z) {
 
 // Rolled into a back yard and grew too big to leave? Back to the nearest street with room.
 function tow() {
-  const p = ball.pos, r = ball.d / 2; let best = 1e9, bx, bz;
-  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) for (const s of city.roadsIn(p.x + i * 50, p.z + j * 50)) for (const q of [.1, .3, .5, .7, .9]) {
+  const p = ball.pos, r = ball.d / 2, hop = Math.max(50, Math.round(ball.d / 100) * 50), least = Math.min(ball.d * 8 + 12, 150 + ball.d * 1.2); let best = 1e9, bx, bz; // anything small enough to roll up is not in the way
+  for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) for (const s of city.roadsIn(p.x + i * hop, p.z + j * hop)) for (const q of [.1, .3, .5, .7, .9]) {
     const x = s[0] + (s[2] - s[0]) * q, z = s[1] + (s[3] - s[1]) * q, l = Math.hypot(x - p.x, z - p.z);
-    if (l < best && l > ball.d * 8 + 12) { let ok = !city.inWater(x, z); city.near(x, z, r, (b) => { if (nearestWall(b, x, z).d < r * 1.1) ok = false; }); if (ok) { best = l; bx = x; bz = z; } }
+    if (l < best && l > least) { let ok = !city.inWater(x, z); if (ok) city.near(x, z, r * 1.2, (b) => { if (!canTake(b.size) && above(b) > r * .5 && nearestWall(b, x, z).d < r * 1.15) ok = false; }); if (ok) { best = l; bx = x; bz = z; } }
   }
   idle = 0; if (best > 1e8) return; p.x = bx; p.z = bz; ball.vel.set(0, 0, 0); items.stream(p.x, p.z, ball.d); audio.whoosh(); view(0, true);
 }
@@ -210,12 +213,12 @@ let signT = 0;
 function sign(name, small, t) { const el = $('sign'); el.querySelector('small').textContent = small; el.querySelector('strong').textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); signT = t; }
 // The goal: every landmark, smallest first, with the size you need to be.
 const owned = () => city.landmarks.filter((l) => !l.alive).length;
-function marks() { $('marks').firstElementChild.textContent = `Landmarks: ${owned()} of ${city.landmarks.length}`; $('marks').lastElementChild.replaceChildren(...[...city.landmarks].sort((a, b) => a.size - b.size).map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : `at ${say(b.size / BITE)}`) : 'Rolled!'; li.append(s); return li; })); }
+function marks() { $('marks').firstElementChild.textContent = `Landmarks: ${owned()} of ${city.landmarks.length}`; $('marks').querySelector('ol').replaceChildren(...[...city.landmarks].sort((a, b) => a.size - b.size).map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : `at ${say(b.size / BITE)}`) : 'Rolled!'; li.append(s); return li; })); }
 let shown = '', lastReady = -1;
 function hud(dt) {
-  where(dt);
+  where(dt); jobs.tick(dt, ball.d);
   const d = ball.d, s = say(d); if (s !== shown) $('dia').textContent = shown = s;
-  while (goal < GOALS.length && d >= GOALS[goal][0]) { sign(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8); audio.fanfare(); goal++; }
+  while (goal < GOALS.length && d >= GOALS[goal][0]) { sign(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8); audio.fanfare(); puff.party(ball.pos, d * .8); goal++; }
   const a = goal ? GOALS[goal - 1][0] : START_D, b = GOALS[goal]?.[0]; $('goal').textContent = b ? `Next: ${say(b).replace(/\.0+(?= )/, '')}` : 'Landmark time'; $('bar').style.transform = `scaleX(${b ? Math.log(d / a) / Math.log(b / a) : 1})`;
   const ready = city.landmarks.filter((l) => l.alive && canTake(l.size)).length; if (ready !== lastReady) { lastReady = ready; marks(); }
   if (gotT > 0 && (gotT -= dt) <= 0) $('got').textContent = ''; if (signT > 0 && (signT -= dt) <= 0) $('sign').classList.remove('on');
@@ -236,9 +239,10 @@ function where(dt) {
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let wonAt = 0;
+const bestTime = (file) => { try { return +localStorage.getItem(`roll-estate-best-${file}`) || 0; } catch { return 0; } };
 function win() {
   wonAt = clock;  state = 'won'; $('wonhead').innerHTML = `You rolled <br>${city.plan.short}`; $('wontop').textContent = `All ${NUM[city.landmarks.length]} landmarks, rolled up`; $('sign').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
-  $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.`;
+  $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.${jobs.finished() ? ` Side jobs done: ${jobs.finished()}.` : ''}`; const old = bestTime(city.plan.file); $('wontime').textContent = !old ? 'That is your time to beat.' : clock < old ? `New best time! It was ${mmss(old)}.` : `Your best time is ${mmss(old)}.`; if (!old || clock < old) try { localStorage.setItem(`roll-estate-best-${city.plan.file}`, clock); } catch { /* not kept here */ }
 }
 $('again').onclick = () => location.reload();
 $('on').onclick = () => { $('won').hidden = true; $('hud').hidden = false; state = 'play'; $('on').blur(); };
@@ -267,6 +271,7 @@ function frame(now) {
   const raw = (now - prev) / 1000; prev = now; if (!city) return; const dt = Math.min(.05, raw || .016), t0 = performance.now();
   if (state === 'play') {
     clock += dt; items.step(dt, ball, top(ball.d), speak); step(dt, bot && !params.has('still') ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
+    if (dashT > 0) puff.trail(ball.pos.x, ball.base, ball.pos.z, ball.d); kick += ((dashT > 0 ? 9 : 0) - kick) * (1 - Math.exp(-dt * 6)); camera.fov = (camera.aspect < 1 ? 66 : 52) + kick;
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
     const v = city.plan.view, c = city.landmarks[v.mark], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * v.away, c.y + v.up, c.cz + Math.sin(a) * v.away); aim.set(c.cx, c.y + v.look, c.cz); camera.lookAt(aim); detail(40);
@@ -280,7 +285,7 @@ function frame(now) {
     items.draw(X, Z, camera.position, flat, camPitch > .8 && !title ? -1 : Math.cos(Math.min(1.5, hw * 1.2)), wide);
     const late = title ? .78 : Math.min(1, Math.max(0, Math.log(d / .1) / Math.log(1800))) ** 1.35; day += (late - day) * (day < 0 ? 1 : 1 - Math.exp(-dt * .5)); light.setDay(params.has('day') ? +params.get('day') : day);
     light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .6 : .7;
-    cpu += performance.now() - t0; renderer.render(scene, camera); talk.draw(state === 'play' ? dt : 9, camera, innerWidth, innerHeight);
+    cpu += performance.now() - t0; puff.step(dt, canvas.height / 2 / Math.tan(camera.fov * Math.PI / 360)); renderer.render(scene, camera); talk.draw(state === 'play' ? dt : 9, camera, innerWidth, innerHeight);
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
@@ -322,7 +327,7 @@ const talls = new Map(), tall = (g) => { if (!talls.has(g)) talls.set(g, g.clone
 $('open').onclick = collection; $('shut').onclick = collection; $('see').onclick = collection;
 
 // ---------- Choosing where to start ----------
-let day = -1, parts, looksLike, loading = null;
+let kick = 0, day = -1, parts, looksLike, loading = null;
 const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? params.get('city') : cityKeys[Math.floor(Math.random() * cityKeys.length)];
 async function visit(key) { // put a city on screen, in place of the last one
   if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
@@ -334,7 +339,7 @@ function choices(title, list, back) { // list: [name, note, what to do]
   $('title').hidden = true; $('pick').hidden = false; $('picking').textContent = title; $('back').onclick = back;
   $('choices').replaceChildren(...list.map(([name, note, go]) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = name; s.textContent = note; b.append(n, s); b.onclick = () => go(b); return b; })); $('choices').firstElementChild.focus({ preventScroll: true });
 }
-const pickCity = () => choices('Pick a city', cityKeys.map((k) => [CITIES[k].name, CITIES[k].note, () => { visit(k); pickSpot(k); }]), () => { $('pick').hidden = true; $('title').hidden = false; });
+const pickCity = () => choices('Pick a city', cityKeys.map((k) => [CITIES[k].name, CITIES[k].note + (bestTime(CITIES[k].file) ? `. Your best: ${mmss(bestTime(CITIES[k].file))}` : ''), () => { visit(k); pickSpot(k); }]), () => { $('pick').hidden = true; $('title').hidden = false; });
 const pickSpot = (k) => choices(`Where in ${CITIES[k].short}?`, CITIES[k].starts.map((s) => [s[0], s[1], async (b) => {
   if (b.parentElement.classList.contains('busy')) return; b.parentElement.classList.add('busy'); b.lastElementChild.textContent = 'Rolling out the streets…';
   await new Promise((r) => setTimeout(r, 30)); while (city.plan !== CITIES[k]) await new Promise((r) => setTimeout(r, 80)); b.parentElement.classList.remove('busy'); begin(s[2], s[3]);
@@ -351,7 +356,7 @@ function spot(x, z, r) {
 function begin(x, z) {
   const d = ball.d, p = params.has('at') ? (([a, b]) => ({ x: a, z: b, yaw: 0 }))(params.get('at').split(',').map(Number)) : spot(x, z, d / 2); ball.pos.set(p.x, d / 2, p.z); yaw = +(params.get('yaw') ?? p.yaw); ball.roll(0, 0, 1, city.rest);
   while (goal < GOALS.length && d >= GOALS[goal][0]) goal++;
-  for (const id of ['title', 'pick']) $(id).hidden = true; $('hud').hidden = false; state = 'play'; items.stream(p.x, p.z, d); marks(); view(0, true); sign(`Roll up all ${NUM[city.landmarks.length]} landmarks`, 'To win', 4.5);
+  for (const id of ['title', 'pick']) $(id).hidden = true; $('hud').hidden = false; state = 'play'; items.stream(p.x, p.z, d); marks(); jobs.start(items.types); view(0, true); sign(`Roll up all ${NUM[city.landmarks.length]} landmarks`, 'To win', 4.5);
 }
 $('play').onclick = () => { audio.start(); pickCity(); };
 
@@ -370,6 +375,6 @@ $('play').onclick = () => { audio.start(); pickCity(); };
       const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++; if ((wedged(ball.pos.x, ball.pos.z) > d * .06 || !free) && params.has('why')) (out.why ??= []).push([b.id, b.name, Math.round(ball.pos.x), Math.round(ball.pos.z), +wedged(ball.pos.x, ball.pos.z).toFixed(2), +above(b).toFixed(1)]);
     } return out;
   };
-  if (params.has('bot')) window.city = city, window.ballRef = ball, window.itemsRef = items, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30, ball, top(ball.d)); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
+  if (params.has('bot')) window.city = city, window.ballRef = ball, window.itemsRef = items, window.sim = (sec, ui = 0) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30, ball, top(ball.d)); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(ui ? sec : 0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
 })().catch((e) => { console.error(e); $('play').textContent = 'The city didn’t load. Refresh to try again'; });
 requestAnimationFrame(frame);

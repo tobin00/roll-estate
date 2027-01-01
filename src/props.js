@@ -225,9 +225,11 @@ const plain = (g) => g.setAttribute('wall', new THREE.BufferAttribute(new Float3
 // A flagpole and a refrigerator of the same height should not need the same ball.
 export const feel = (vol, long, h) => .5 * Math.cbrt(vol) + .25 * long + .25 * h;
 
+const SIDEWAYS = new Set(['offroad', 'suv', 'icecream']);
 export async function makeProps() {
   const real = await loadReal();
   const types = [...Object.entries(T).map(([key, [name, build, o]]) => [key, name, plain(mergeGeometries(build())), o]), ...real.props].map(([key, name, geo, o = {}]) => {
+    if (SIDEWAYS.has(key)) geo.rotateY(-Math.PI / 2); // every car should face along x
     geo.computeBoundingBox();
     const s = geo.boundingBox.getSize(V()), vol = s.x * s.y * s.z * .5;
     return {
@@ -245,7 +247,7 @@ export async function makeTrees() {
   leaves.flipY = false; leaves.colorSpace = THREE.SRGBColorSpace; leaves.anisotropy = 4;
   const geos = kinds.map(({ kind, tiles, wide, stem, crown, bark }) => {
     const pos = [], wall = [], nor = [], col = [], h = wide / 2, c = new THREE.Color().setRGB(...bark, THREE.SRGBColorSpace);
-    const quad = (tile, corners) => { for (const [x, y, z, u, v] of [0, 1, 2, 0, 2, 3].map((i) => corners[i])) { pos.push(x, y, z); wall.push(-4 - (tiles[tile][0] + u / side), tiles[tile][1] + v / side); nor.push(0, 1, 0); col.push(1, 1, 1); } };
+    const quad = (tile, corners) => { for (const [x, y, z, u, v] of [0, 1, 2, 0, 2, 3].map((i) => corners[i])) { pos.push(x, y, z); wall.push(-4 - (tiles[tile][0] + (.015 + u * .97) / side), tiles[tile][1] + (.015 + v * .97) / side); /* a hair inside the picture, or its neighbour shows as a line */ nor.push(0, 1, 0); col.push(1, 1, 1); } };
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4, x = Math.cos(a) * h, z = -Math.sin(a) * h; quad(i === 0 || i === 1 ? 0 : 1, [[-x, 0, -z, 0, 1], [x, 0, z, 1, 1], [x, wide, z, 1, 0], [-x, wide, -z, 0, 0]]); }
     for (const [y, k] of [[crown + (1 - crown) * .3, 1], [crown + (1 - crown) * .68, .72]]) quad(2, [[-h * k, y, -h * k, 0, 0], [h * k, y, -h * k, 1, 0], [h * k, y, h * k, 1, 1], [-h * k, y, h * k, 0, 1]]);
     const trunk = new THREE.CylinderGeometry(stem * .75, stem, crown * 1.05, 6, 1, true).translate(0, crown * .52, 0).toNonIndexed(), T = trunk.attributes;
