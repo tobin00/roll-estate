@@ -9,7 +9,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion
 export class Ball {
   constructor(mat, d) {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.rot = new THREE.Quaternion();
-    this.vol = d ** 3; this.group = new THREE.Group(); this.lift = d / 2; this.over = 0; // over: height of the roof it is rolling across
+    this.vol = d ** 3; this.group = new THREE.Group(); this.lift = d / 2; this.over = 0; this.base = 0; // base: the ground under it. over: over: height of the roof it is rolling across
     const g = (this.geo = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(MAX * 4), 4, true));
@@ -24,17 +24,20 @@ export class Ball {
   }
   get d() { return Math.cbrt(this.vol); }
 
+  // Bend something far too long, like a bridge, round the ball like a ribbon.
+  wrap(data) {
+    const r = this.d / 2, P = data.pos; let low = 1e9; for (let i = 1; i < P.length; i += 3) low = Math.min(low, P[i]);
+    for (let i = 0; i < P.length; i += 3) { const a = P[i + 2] / (r * 1.06), h = r * .98 + (P[i + 1] - low) * .45; P[i] += a / 6.283 * 40; P[i + 1] = Math.cos(a) * h; P[i + 2] = Math.sin(a) * h; } // it goes round more than once, so it spirals
+    for (let i = 0; i < data.nor.length; i += 4) { const a = P[i / 4 * 3 + 1], b = P[i / 4 * 3 + 2], l = Math.hypot(a, b) || 1, y = data.nor[i + 1], z = data.nor[i + 2]; data.nor[i + 1] = (y * a - z * b) / l; data.nor[i + 2] = (y * b + z * a) / l; }
+    this.place(data, v.set(0, 0, 0)); this.items.push({ o: this.head - data.n, n: data.n });
+  }
   // data: { pos, nor, col, wall?, n } around its own middle; at: that middle in the world; half: half extents
-  stick(data, at, half, item) {
+  place(data, v) { // write triangles into the buffer, moved by v
     let count = Math.min(data.n, MAX - (MAX % 3)); count -= count % 3;
     if (this.head + count > MAX) { this.blank(this.head, MAX - this.head); this.head = 0; }
-    const o = this.head, a = this.geo.attributes, r = this.d / 2;
+    const o = this.head, a = this.geo.attributes;
     while (this.items.length && this.items[0].o < o + count && this.items[0].o + this.items[0].n > o && this.used >= MAX) this.items.shift();
     qi.copy(this.rot).invert();
-    v.copy(at).sub(this.pos); const len = v.length() || 1; v.divideScalar(len);
-    // Sit it on the surface, about half sunk in in that direction.
-    const depth = Math.abs(v.x) * half.x + Math.abs(v.y) * half.y + Math.abs(v.z) * half.z, dist = Math.min(Math.max(len, r * .9), r * .94 + depth * .5);
-    v.multiplyScalar(dist);
     for (let i = 0; i < count; i++) {
       w.set(data.pos[i * 3] + v.x, data.pos[i * 3 + 1] + v.y, data.pos[i * 3 + 2] + v.z).applyQuaternion(qi).toArray(a.position.array, (o + i) * 3);
       n.set(data.nor[i * 4], data.nor[i * 4 + 1], data.nor[i * 4 + 2]).applyQuaternion(qi);
@@ -43,8 +46,13 @@ export class Ball {
       a.wall.array[(o + i) * 2] = data.wall[i * 2]; a.wall.array[(o + i) * 2 + 1] = data.wall[i * 2 + 1];
     }
     this.touch(o, count);
-    this.head = o + count; this.used = Math.max(this.used, this.head); this.geo.setDrawRange(0, this.used);
-    this.items.push({ o, n: count, item }); if (this.items.length > 1500) this.items.shift();
+    this.head = o + count; this.used = Math.max(this.used, this.head); this.geo.setDrawRange(0, this.used); return { o, n: count };
+  }
+  stick(data, at, half, item) {
+    const r = this.d / 2; v.copy(at).sub(this.pos); const len = v.length() || 1; v.divideScalar(len);
+    // Sit it on the surface, about half sunk in in that direction.
+    const depth = Math.abs(v.x) * half.x + Math.abs(v.y) * half.y + Math.abs(v.z) * half.z, dist = Math.min(Math.max(len, r * .9), r * .94 + depth * .5);
+    v.multiplyScalar(dist); this.items.push({ ...this.place(data, v), item }); if (this.items.length > 1500) this.items.shift();
     // Remember the things that stick out furthest: the ball rides up over them.
     this.bumps.push({ dir: v.clone().applyQuaternion(qi).normalize(), tip: dist + depth * .8 });
     this.bumps.sort((x, y) => y.tip - x.tip); this.bumps.length = Math.min(this.bumps.length, 14);
@@ -61,14 +69,14 @@ export class Ball {
     return null;
   }
 
-  roll(dx, dz, dt) {
+  roll(dx, dz, dt, rest) {
     const dist = Math.hypot(dx, dz), r = this.d / 2;
     if (dist > 1e-9) { axis.set(dz / dist, 0, -dx / dist); this.rot.premultiply(q.setFromAxisAngle(axis, dist / r)).normalize(); }
     this.pos.x += dx; this.pos.z += dz;
     let up = r + this.over;
     for (const b of this.bumps) if (b.tip > r) { v.copy(b.dir).applyQuaternion(this.rot); up = Math.max(up, Math.min(r * 1.35, -v.y * b.tip) + this.over); }
     this.lift += (up - this.lift) * Math.min(1, dt * 14);
-    this.pos.y = this.lift;
+    this.base = rest(this.pos.x, this.pos.z, r); this.pos.y = this.base + this.lift;
   }
   draw() { this.group.position.copy(this.pos); this.group.quaternion.copy(this.rot); this.core.scale.setScalar(this.d * .43); } // smaller than the real radius, so things stay in sight as they sink
 }

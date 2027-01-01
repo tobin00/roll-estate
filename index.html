@@ -4,40 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Roll Estate</title>
-<meta name="description" content="Start with a lucky penny. End with the Washington Monument. Roll up a real city in your browser.">
+<meta name="description" content="Start with a lucky penny and roll up a whole real city: Washington, DC or San Francisco.">
 <meta name="theme-color" content="#bfe6f5">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='18' r='12' fill='%23ff5d5d'/><path d='M8 14 16 4l8 10z' fill='%231f2a44'/><path d='M12 14h8v8h-8z' fill='%23fff6e6'/></svg>">
 </head>
 <body>
-<canvas id="view" aria-label="A ball rolling through Washington, DC"></canvas>
+<canvas id="view" aria-label="A ball rolling through a city"></canvas>
 <div id="hud" hidden>
   <div id="size"><b id="dia">10 cm</b><span id="goal"></span><i><u id="bar"></u></i></div>
   <div id="where"><b></b><span></span></div>
   <div id="marks"><b></b><ol></ol></div>
   <div id="got" aria-live="polite"></div>
   <div id="arrow"><svg viewBox="0 0 24 24" width="22"><path d="M12 2 21 21l-9-5-9 5z" fill="currentColor"/></svg><span></span></div>
-  <div id="buttons"><button id="mute" aria-label="Sound">♪</button><button id="pause" aria-label="Pause">II</button><button id="tow" title="Stuck? Get towed to the nearest street (T)">Tow</button></div>
+  <div id="buttons"><button id="mute" aria-label="Sound">♪</button><button id="pause" aria-label="Pause">II</button><button id="open" title="What you have rolled up (C)">Collection</button><button id="tow" title="Stuck? Get towed to the nearest street (T)">Tow</button></div>
   <button id="dash" aria-label="Dash">Dash</button>
   <div id="stick"><i></i></div>
   <output id="fps"></output>
 </div>
-<div id="sold" aria-live="polite"><div><small></small><strong></strong><em>SOLD</em></div></div>
+<div id="sign" aria-live="polite"><div><small></small><strong></strong></div></div>
 <section id="won" hidden aria-labelledby="wonhead">
   <div class="sign">
-    <p>All five landmarks sold</p>
-    <h2 id="wonhead">You own <br>the town</h2>
+    <p id="wontop"></p>
+    <h2 id="wonhead"></h2>
     <p id="score"></p>
-    <button id="again">Play again</button><button id="on">Keep rolling</button>
+    <button id="again">Play again</button><button id="see">See your collection</button><button id="on">Keep rolling</button>
   </div>
 </section>
+<section id="bag" hidden aria-labelledby="baghead">
+  <header><h2 id="baghead">Your collection</h2><button id="shut">Roll on</button><p id="tally"></p><div id="sorts"><button value="n"></button><button value="size"></button></div></header>
+  <div><ul id="found"></ul><h3 id="left"></h3><ul id="unfound"></ul></div>
+</section>
+<section id="pick" hidden aria-labelledby="picking"><div><h2 id="picking"></h2><div id="choices"></div><button id="back">Back</button></div></section>
 <main id="title">
   <div class="post"></div>
   <div class="sign">
-    <p>Washington, DC</p>
+    <p id="town">&nbsp;</p>
     <h1>Roll<br>Estate</h1>
-    <button id="play" disabled>Surveying the city…</button>
+    <button id="play" disabled>Warming up…</button>
   </div>
-  <div class="rider"><span id="how">Everything must go. Roll over anything smaller than you to get bigger. Start with a lucky penny, and win by rolling up all five landmarks.</span><span class="keys"></span></div>
+  <div class="rider"><span id="how">Roll over anything smaller than you to get bigger. Start with a lucky penny, and win by rolling up every landmark in town.</span><span class="keys"></span></div>
 </main>
 <footer id="credit"></footer>
 <script type="module" src="/src/main.js"></script>

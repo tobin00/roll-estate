@@ -12,7 +12,8 @@ function rng(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.
 export class Items {
   constructor(city, mat, leafy, types, trees) {
     this.city = city; this.group = new THREE.Group(); this.bands = []; this.time = 0; this.live = 0;
-    this.types = types;
+    this.types = types.filter((t) => !t.only || t.only === city.plan.file); for (const t of this.types) t.name = t[city.plan.file]; const { hills } = city, sl = { x: 0, y: 0 };
+    this.sit = hills ? (o) => { o.y = city.ground(o.px, o.pz); hills.slope(o.px, o.pz, o.t.r, sl); o.sx = sl.x; o.sz = sl.y; } : (o) => { o.y = o.sx = o.sz = 0; };
     for (const t of this.types) {
       const i = Math.floor(Math.log(t.size / SMALLEST) / Math.log(RATIO));
       (this.bands[i] ??= { i, size: SMALLEST * RATIO ** (i + .5), types: [], cells: new Map(), taken: new Map(), ci: 1e9, cj: 1e9 }).types.push(t);
@@ -28,8 +29,8 @@ export class Items {
       m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return { kind, mesh: m, data: asData({ geo }) };
     });
     this.nearTrees = []; this.treeAt = null; this.treeCap = 6000;
-    const cherry = this.trees.find((t) => t.kind === 'cherry'), green = this.trees.filter((t) => t !== cherry), shade = ['#ffffff', '#e4ecd2', '#f3f0d8', '#d6e6cf', '#fbf3dc'].map((c) => new THREE.Color(c));
-    for (const t of city.trees) { t.type = t.pink ? cherry : green[(t.i * 7 + (t.i >> 5)) % green.length]; t.color = shade[t.i % (t.pink ? 1 : 5)]; }
+    const named = (k) => this.trees.find((t) => t.kind === k), cherry = named('cherry'), own = { p: named('palm'), y: named('cypress') }, green = ['urban', 'oak', 'maple'].map(named), shade = ['#ffffff', '#e4ecd2', '#f3f0d8', '#d6e6cf', '#fbf3dc'].map((c) => new THREE.Color(c));
+    for (const t of city.trees) { t.type = own[t.kind] ?? (t.pink ? cherry : green[(t.i * 7 + (t.i >> 5)) % green.length]); t.color = shade[t.i % (t.pink ? 1 : 5)]; }
   }
 
   fill(band, i, j) {
@@ -38,9 +39,10 @@ export class Items {
     const taken = band.taken.get(key(i, j));
     if (big && r() < .35) return out;
     const cx = x0 + c * (.2 + .6 * r()), cz = z0 + c * (.2 + .6 * r()), park = city.inPark(cx, cz);
+    const wet = city.inWater(cx, cz);
     const shops = band.size < 1.2 ? this.shopGrid.get(key(Math.floor(cx / 30), Math.floor(cz / 30))) : null;
     let sum = 0; const w = band.types.map((t) => {
-      let n = t.n; if (t.where === 'park') n *= park ? 2.5 : band.size < .3 ? .15 : 0; if (t.where === 'road' && park) n = 0;
+      let n = t.n; if (t.where === 'park') n *= park ? 2.5 : band.size < .3 ? .15 : 0; if (t.where === 'road' && park) n = 0; if ((t.where === 'water') !== wet) n = 0;
       if (t.shop.length) n *= shops?.some((k) => t.shop.includes(k)) ? 9 : .45; return (sum += n);
     });
     if (!sum) return out;
@@ -48,9 +50,10 @@ export class Items {
     const add = (t, x, z, a) => {
       const n = out.length;
       const o = { t, x, z, a, ph: r() * 6.28, n, band, k: key(i, j), px: x, pz: z, alive: !taken?.has(n) };
-      if (o.alive && (city.buildingAt(x, z, t.r * .8) || city.inWater(x, z))) o.alive = false;
+      if (o.alive && (city.buildingAt(x, z, t.r * .8) || city.inWater(x, z) !== wet)) o.alive = false; this.sit(o);
       out.push(o);
     };
+    if (wet && r() < .55) return out;
     const road = (t, n) => { // parked along the kerb
       const segs = city.roadsIn(cx, cz); if (!segs.length) return false;
       const s = segs[Math.floor(r() * segs.length)], dx = s[2] - s[0], dz = s[3] - s[1], l = Math.hypot(dx, dz); if (l < t.r * 2) return true;
@@ -89,6 +92,8 @@ export class Items {
     }
   }
 
+  dispose() { for (const m of this.group.children) m.dispose(); this.group.removeFromParent(); } // the shapes are shared with the next city
+
   take(o) { o.alive = false; let s = o.band.taken.get(o.k); if (!s) o.band.taken.set(o.k, (s = new Set())); s.add(o.n); }
 
   each(fn) { for (const b of this.bands) for (const c of b.cells.values()) for (const o of c.items) if (o.alive) fn(o); }
@@ -96,7 +101,7 @@ export class Items {
   step(dt) { // let the living ones wander in small circles
     this.time += dt;
     for (const b of this.bands) { if (!b.types.some((t) => t.mv)) continue; for (const c of b.cells.values()) for (const o of c.items) if (o.alive && o.t.mv) {
-      const R = o.t.size * 2.2, a = o.ph + this.time * o.t.mv / R; o.px = o.x + Math.cos(a) * R; o.pz = o.z + Math.sin(a) * R; o.a = -a - Math.PI / 2;
+      const R = o.t.size * 2.2, a = o.ph + this.time * o.t.mv / R; o.px = o.x + Math.cos(a) * R; o.pz = o.z + Math.sin(a) * R; o.a = -a - Math.PI / 2; this.sit(o);
     } }
   }
 
@@ -114,7 +119,7 @@ export class Items {
         const far = Math.hypot(o.px - x, o.pz - z) / R; if (far > 1) continue;
         const s = far > .85 ? (1 - far) / .15 : 1;
         const hop = t.mv ? Math.abs(Math.sin(this.time * 7 + o.ph)) * t.h * .06 : 0;
-        write(m.instanceMatrix.array, m.count++ * 16, o.px, hop, o.pz, o.a, s); this.live++;
+        write(m.instanceMatrix.array, m.count++ * 16, o.px, hop + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
       }
     }
     for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
@@ -123,17 +128,17 @@ export class Items {
       if (n >= this.treeCap) break; const m = t.type.mesh; if (!t.alive || m.count >= 3000) continue;
       const vx = t.x - cam.x, vz = t.z - cam.z, l = Math.hypot(vx, vz); if (l > t.h * 2 && vx * dir.x + vz * dir.z < cosHalf * l) continue;
       const far = Math.hypot(t.x - x, t.z - z) / this.treeR; if (far > 1) continue;
-      write(m.instanceMatrix.array, m.count * 16, t.x, 0, t.z, t.i, t.h * (far > .85 ? (1 - far) / .15 : 1)); t.color.toArray(m.instanceColor.array, m.count * 3); m.count++; n++;
+      write(m.instanceMatrix.array, m.count * 16, t.x, t.y, t.z, t.i, t.h * (far > .85 ? (1 - far) / .15 : 1)); t.color.toArray(m.instanceColor.array, m.count * 3); m.count++; n++;
     }
     for (const { mesh: m } of this.trees) { m.visible = m.count > 0; for (const a of [m.instanceMatrix, m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } }
     this.live += n;
   }
 }
 
-function write(A, o, x, y, z, a, s) {
+function write(A, o, x, y, z, a, s, sx = 0, sz = 0) { // sx, sz: the slope it stands on
   const c = Math.cos(a) * s, n = Math.sin(a) * s;
-  A[o] = c; A[o + 1] = 0; A[o + 2] = -n; A[o + 3] = 0; A[o + 4] = 0; A[o + 5] = s; A[o + 6] = 0; A[o + 7] = 0;
-  A[o + 8] = n; A[o + 9] = 0; A[o + 10] = c; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
+  A[o] = c; A[o + 1] = c * sx - n * sz; A[o + 2] = -n; A[o + 3] = 0; A[o + 4] = -sx * s; A[o + 5] = s; A[o + 6] = -sz * s; A[o + 7] = 0;
+  A[o + 8] = n; A[o + 9] = n * sx + c * sz; A[o + 10] = c; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
 }
 
 function asData({ geo }) { // the same triangles in the ball's format, around their own middle

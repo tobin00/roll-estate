@@ -29,11 +29,20 @@ const ball = (c, r, p, s, d = 1) => part(new THREE.IcosahedronGeometry(r, d), c,
 const T = {
   penny: ['Lucky Penny', () => [cyl('#c9793f', .0095, .0095, .003, [0, .0015, 0], undefined, 10)]],
   pin: ['Campaign Button', () => [cyl('#3566c9', .028, .03, .006, [0, .003, 0], undefined, 14), cyl('#ffffff', .018, .018, .007, [0, .004, 0]), box('#e2443f', .034, .0085, .009, [0, .0045, 0])], { n: 1.5 }],
-  farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])]],
-  podium: ['Unattended Podium', () => [box('#7d4f2f', .6, 1.05, .45, [0, .53, 0]), box('#935f3a', .72, .08, .55, [0, 1.1, 0], [0, 0, 0]), cyl('#3566c9', .15, .15, .02, [0, .72, .235], [PI / 2, 0, 0], 12), cyl('#26262e', .01, .01, .25, [.08, 1.25, 0], undefined, 4), cyl('#26262e', .01, .01, .25, [-.08, 1.25, 0], undefined, 4)]],
-  yardsign: ['For Sale Sign', () => [box('#ffffff', .07, 1.7, .07, [-.4, .85, 0]), box('#ffffff', .95, .07, .07, [0, 1.6, 0]), box('#e2443f', .72, .55, .04, [.07, 1.22, 0]), box('#ffffff', .55, .1, .05, [.07, 1.28, 0])], { n: 1.6 }],
+  farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])], { sf: 'Clipper Card' }],
+  podium: ['Unattended Podium', () => [box('#7d4f2f', .6, 1.05, .45, [0, .53, 0]), box('#935f3a', .72, .08, .55, [0, 1.1, 0], [0, 0, 0]), cyl('#3566c9', .15, .15, .02, [0, .72, .235], [PI / 2, 0, 0], 12), cyl('#26262e', .01, .01, .25, [.08, 1.25, 0], undefined, 4), cyl('#26262e', .01, .01, .25, [-.08, 1.25, 0], undefined, 4)], { only: 'dc' }],
+  yardsign: ['Yard Sign', () => [box('#ffffff', .07, 1.7, .07, [-.4, .85, 0]), box('#ffffff', .95, .07, .07, [0, 1.6, 0]), box('#e2443f', .72, .55, .04, [.07, 1.22, 0]), box('#ffffff', .55, .1, .05, [.07, 1.28, 0])], { n: 1.6 }],
+  cablecar: ['Cable Car', () => { // California Street colours: closed in the middle, open benches at the ends
+    const red = '#7d1f2c', cream = '#f3e4bf', blue = '#28467a', wood = '#8a5a34', dark = '#2a2a30', glass = '#a9c6d6', out = [box(dark, 8, .28, 1.5, [0, .42, 0]), box(red, 8.3, .2, 2.3, [0, .68, 0]), box(cream, 8.5, .13, 2.5, [0, 2.95, 0]), box(cream, 7.6, .22, 1.35, [0, 3.12, 0]), box(red, 8.6, .09, 2.58, [0, 2.87, 0]),
+      box(red, 3.6, .85, 2.2, [0, 1.2, 0]), box(cream, 3.62, .1, 2.24, [0, 1.63, 0]), box(glass, 3.5, .95, 2.12, [0, 2.15, 0]), box(blue, 3.64, .22, 2.26, [0, 2.74, 0]), box(cream, 1.9, .2, 2.28, [0, 1.25, 0])];
+    for (const x of [-1.75, -1.05, -.35, .35, 1.05, 1.75]) for (const z of [-1.08, 1.08]) out.push(box(cream, .09, 1.05, .07, [x, 2.15, z]));
+    for (const e of [-1, 1]) {
+      out.push(box(red, .12, 1.15, 2.3, [e * 4.1, 1.3, 0]), box(cream, .14, .3, 1.5, [e * 4.1, 1.45, 0]), box(glass, .08, .8, 1.9, [e * 4.1, 2.35, 0]), cyl('#ffe9a8', .13, .13, .1, [e * 4.19, 1.05, 0], [0, 0, PI / 2], 10), cyl(dark, .05, .05, 1.1, [e * 3.4, 1.3, 0], undefined, 6));
+      for (const z of [-1, 1]) { out.push(box(wood, 1.9, .1, .42, [e * 2.95, 1.12, z * .55]), box(wood, 1.9, .55, .08, [e * 2.95, 1.45, z * .32]), box(dark, 1.9, .06, .3, [e * 2.95, .6, z * 1.25])); for (const x of [2.05, 2.95, 3.85]) out.push(cyl('#d9b25a', .025, .025, 2.1, [e * x, 1.85, z * 1.1], undefined, 5)); }
+      for (const z of [-.55, .55]) out.push(cyl('#55565e', .3, .3, .12, [e * 2.5, .3, z], [PI / 2, 0, 0], 12), cyl('#55565e', .3, .3, .12, [e * 1.5, .3, z], [PI / 2, 0, 0], 12));
+    } return out; }, { where: 'road', n: 2.6, only: 'sf' }],
   potty: ['Porta-Potty', () => [box('#3f9fc9', 1.15, 2.1, 1.15, [0, 1.05, 0]), box('#f1ead9', 1.22, .16, 1.22, [0, 2.18, 0]), box('#2f7fa5', .75, 1.8, .03, [0, 1, .58]), cyl('#f1ead9', .06, .06, .4, [.4, 2.35, -.4])], { n: 1.8 }],
-  statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8 }],
+  statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8, sf: 'Emperor Norton' }],
 };
 
 // Baked models, by their key in tools/bake-props.py
@@ -60,7 +69,7 @@ const REAL = {
   seltzer: ['Seltzer', { shop: 'convenience restaurant' }],
   wine: ['White Wine', { shop: 'restaurant alcohol' }],
   bubbly: ['Bubbly', { shop: 'bar alcohol restaurant' }],
-  hotdog: ['Half-Smoke', { shop: 'fast_food restaurant food_court', n: 1.5 }],
+  hotdog: ['Half-Smoke', { shop: 'fast_food restaurant food_court', n: 1.5 , sf: 'Hot Dog' }],
   slipper: ['Red Slide', { shop: 'shoes clothes' }],
   slipper2: ['Yellow Slide', { shop: 'shoes clothes' }],
   squash: ['Squash', { shop: 'greengrocer supermarket' }],
@@ -126,7 +135,7 @@ const REAL = {
   cherry: ['Cherry'],
   tennis: ['Tennis Ball', { where: 'park' }],
   pizza: ['Jumbo Slice', { shop: 'fast_food', n: 1.2 }],
-  crab: ['Maryland Crab', { shop: 'seafood restaurant', mv: .15 }],
+  crab: ['Maryland Crab', { shop: 'seafood restaurant', mv: .15, sf: 'Dungeness Crab' }],
   sparrow: ['Sparrow', { mv: .4, n: 1.4 }],
   pigeon: ['Pigeon', { mv: .3, n: 2 }],
   rat: ['Alley Rat', { mv: .9 }],
@@ -153,8 +162,8 @@ const REAL = {
   p5: ['Barista', { mv: 1.2, n: 1.2 }],
   p6: ['Intern', { mv: 1.6, n: 1.2 }],
   p7: ['Regular', { mv: 1.1, n: 1.2 }],
-  staffer: ['Hill Staffer', { mv: 1.5, n: 1.5 }],
-  lobbyist: ['Lobbyist', { mv: 1.1, n: 1.5 }],
+  staffer: ['Hill Staffer', { mv: 1.5, n: 1.5, sf: 'Startup Founder' }],
+  lobbyist: ['Lobbyist', { mv: 1.1, n: 1.5, sf: 'Venture Capitalist' }],
   jogger: ['Jogger', { mv: 2.4, n: 1.2 }],
   runner: ['Serious Runner', { mv: 2.8 }],
   courier: ['Courier', { mv: 1.4 }],
@@ -177,10 +186,15 @@ const REAL = {
   ambulance: ['Ambulance', { where: 'road' }],
   food: ['Food Truck', { where: 'road', n: 1.6 }],
   icecream: ['Ice Cream Truck', { where: 'road', n: 1.6 }],
-  citybus: ['City Bus', { where: 'road', n: 1.8 }],
+  citybus: ['City Bus', { where: 'road', n: 1.8, sf: 'Muni Bus' }],
   school: ['School Bus', { where: 'road', n: 1.5 }],
   decker: ['Tour Bus', { where: 'road', n: 1.4 }],
   heli: ['Parked Helicopter', { where: 'park', n: .12 }],
+  sealion: ['Sea Lion', { n: 1.4, only: 'sf', mv: .25 }], seagull: ['Seagull', { n: 1.5, mv: .5 }], surfboard: ['Surfboard', { n: 1.4, only: 'sf' }], sailboat: ['Sailboat', { where: 'water', n: 1.6 }], yacht: ['Yacht', { where: 'water' }],
+  sourdough: ['Sourdough', { shop: 'bakery cafe', n: 1.4, only: 'sf' }], dimsum: ['Dim Sum', { shop: 'restaurant', n: 1.4, only: 'sf' }], skateboard: ['Skateboard', { n: 1.3 }], escooter: ['Abandoned E-Scooter', { n: 1.7 }],
+  guardian: ['Guardian Lion', { n: 1.1, only: 'sf' }], lantern: ['Paper Lantern', { shop: 'restaurant gift', n: 1.2, only: 'sf' }], vwbus: ['Hippie Van', { where: 'road', n: 1.5, only: 'sf' }], beetle: ['Beetle', { where: 'road' }],
+  burrito: ['Mission Burrito', { shop: 'restaurant fast_food', n: 1.6, only: 'sf' }], vinyl: ['Record', { shop: 'music books', n: 1.2 }], jukebox: ['Jukebox', { shop: 'bar pub' }], robot: ['Delivery Robot', { n: 1.5, mv: .8 }],
+  fishboat: ['Fishing Boat', { where: 'water', n: 1.6 }], rowboat: ['Rowboat', { where: 'water', n: 1.6 }], clam: ['Clam', { shop: 'seafood', only: 'sf' }], artlion: ['Painted Sea Lion', { only: 'sf' }],
   balloon: ['Hot Air Balloon', { where: 'park', n: 1.5 }],
   crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };
@@ -217,8 +231,8 @@ export async function makeProps() {
     geo.computeBoundingBox();
     const s = geo.boundingBox.getSize(V()), vol = s.x * s.y * s.z * .5;
     return {
-      key, name, geo, vol, size: feel(vol, Math.max(s.x, s.z), s.y), r: Math.max(s.x, s.z) / 2, h: s.y,
-      where: o.where ?? 'any', mv: o.mv ?? 0, n: o.n ?? 1, shop: o.shop ? o.shop.split(' ') : [],
+      key, name, dc: name, sf: o.sf ?? name, geo, vol, size: feel(vol, Math.max(s.x, s.z), s.y), r: Math.max(s.x, s.z) / 2, h: s.y,
+      only: o.only, where: o.where ?? 'any', mv: o.mv ?? 0, n: o.n ?? 1, shop: o.shop ? o.shop.split(' ') : [],
     };
   }).sort((a, b) => a.size - b.size);
   return { types, atlas: real.atlas };

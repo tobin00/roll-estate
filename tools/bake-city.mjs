@@ -70,7 +70,7 @@ const corners = signs.corners.flatMap(([lat, lon, a, , b]) => { const at = city.
 const HOODS = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Administrative_Other_Boundaries_WebMercator/MapServer/18/query?where=1%3D1&outFields=NAME&outSR=4326&f=geojson';
 const hoods = JSON.parse(execFileSync('curl', ['-sSf', '-m', '60', HOODS])).features.map((f) => [f.properties.NAME, [f.geometry.coordinates[1], f.geometry.coordinates[0]]]);
 // Names people use that the list lacks, or says differently.
-const RENAME = { 'Monumental Core': 'National Mall', 'Logan Circle/Shaw': 'Logan Circle', 'Southwest/Waterfront': 'Southwest Waterfront', 'Central NE': 'Near Northeast', 'Southwest Employment Area': 'L’Enfant Plaza', 'Connecticut Avenue/K Street': 'Farragut', 'Downtown East': 'Penn Quarter', 'George Washington University': 'Foggy Bottom' };
+const RENAME = { 'Monumental Core': 'National Mall', 'Near Southeast': 'Navy Yard', 'Logan Circle/Shaw': 'Logan Circle', 'Southwest/Waterfront': 'Southwest Waterfront', 'Central NE': 'Near Northeast', 'Southwest Employment Area': 'L’Enfant Plaza', 'Connecticut Avenue/K Street': 'Farragut', 'Downtown East': 'Penn Quarter', 'George Washington University': 'Foggy Bottom' };
 hoods.push(['Eastern Market', [38.8852, -76.9965]], ['Barracks Row', [38.8809, -76.9951]], ['National Mall', [38.8895, -77.0300]], ['National Mall', [38.8893, -77.0425]], ['National Mall', [38.8897, -77.0145]], ['Tidal Basin', [38.8841, -77.0385]], ['Lafayette Square', [38.8995, -77.0365]], ['Judiciary Square', [38.8960, -77.0166]], ['Federal Triangle', [38.8937, -77.0285]], ['Capitol Hill', [38.8899, -77.0045]], ['Union Station', [38.8973, -77.0063]]);
 
 const place = read('place.json');

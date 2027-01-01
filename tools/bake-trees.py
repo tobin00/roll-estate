@@ -13,12 +13,13 @@ from scipy.ndimage import distance_transform_edt
 
 CACHE = sys.argv[1] if len(sys.argv) > 1 else '.cache/simready'
 HUB = 'https://huggingface.co/datasets/allenai/objaverse/resolve/main/'
-TILE, SIDE = 512, 4
+TILE, SIDE = 480, 5
 # kind: (Objaverse id, parts to leave out, leaf tint)
 TREES = {
     'urban': ('c6c7cebef37544ee8a80780034a03737', None, (1.5, 1.7, 1.2)), 'oak': ('caf081828df84d7cbb07b4107991facc', None, (1, 1.18, .8)),
     'maple': ('6778f9c83db04afc9f3a45ef348cbe69', None, (1, 1, 1)),
     'cherry': ('3a2d5650df9b4d7aa8747bf912da43c6', 'CherryTree_02|ground|grass|plane', (1.18, 1.12, 1.15)),
+    'palm': ('557ea8d4527f47e8bbc657e2764b7cab', None, (1.1, 1.15, 1)), 'cypress': ('249d8cb553a8469e9d645713f8e96ed1', None, (1.5, 1.6, 1.3)),
 }
 
 

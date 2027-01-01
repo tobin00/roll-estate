@@ -4,7 +4,7 @@
     python tools/bake-props.py            # downloads to .cache/simready, writes public/data
 
 Each object is cut down to a few hundred triangles, given a fresh unwrap, and its real colour
-textures are baked on to one 256 px tile of a shared 3584 px picture. Sizes are NVIDIA's.
+textures are baked on to one 256 px tile of a shared 3840 px picture. Sizes are NVIDIA's.
 """
 import base64, glob, gzip, hashlib, json, os, re, subprocess, sys, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -17,7 +17,7 @@ Image.MAX_IMAGE_PIXELS = None
 REPO = 'https://huggingface.co/datasets/nvidia/simready-assets/resolve/main/'
 API = 'https://huggingface.co/api/datasets/nvidia/simready-assets/tree/main/'
 CACHE = sys.argv[1] if len(sys.argv) > 1 else '.cache/simready'
-TILE, SIDE, SAMPLES = 256, 14, 260_000
+TILE, SIDE, SAMPLES = 256, 15, 260_000
 
 # key: (object, triangles)
 PICKS = {
@@ -167,6 +167,28 @@ PICKS = {
     'sparrow': ('Assets/Animals/Bird_Sparrow_01/Export/Bird_Sparrow_01.fbx', 400, {'turn': 90, 'long': 0.16}),
     'mallard': ('Assets/Animals/Bird_Duck_Male_01/Export/Bird_Duck_Male_01.fbx', 600, {'turn': 90, 'long': 0.55}),
     'goose': ('Assets/Animals/Bird_Goose_Grey_01/Export/Bird_Goose_Grey_01.fbx', 700, {'turn': 90, 'long': 0.8}),
+    'sealion': ('0525b008eea34f7a895a9d20cb7dd59c', 900, {'long': 2.1, 'align': 1}),
+    'seagull': ('dd79fddb754f47caa3145e7d184e3e58', 700, {'long': 0.5, 'align': 1}),
+    'surfboard': ('91185ba35ece4a3792bbda7a205c830a', 300, {'tall': 2.3}),
+    'sailboat': ('76d0b1e24be14d2f9a524bfce3001aeb', 900, {'tall': 15}),
+    'yacht': ('0dd451f295d049cea20c17d3ffa87ee3', 1800, {'long': 34, 'align': 1}),
+    'sourdough': ('f95a2e18d8454902a779360306d680c5', 300, {'long': 0.26}),
+    'dimsum': ('3e1a010fca414a599b53affa93cf088c', 700, {'long': 0.24}),
+    'skateboard': ('0f7b8ea366654674b217a743959798e7', 600, {'long': 0.82, 'align': 1}),
+    'escooter': ('9479a6d3f1474971afde26b33fe96c55', 1100, {'tall': 1.2}),
+    'guardian': ('b55b0da1aec44a9e98731ca599c1edc4', 1000, {'tall': 1.7}),
+    'lantern': ('0fc4dbf7122141828c16bae9025ce47c', 500, {'tall': 1.1}),
+    'vwbus': ('4e19f98e9e804a309ddd81e8b235ab88', 1800, {'long': 4.5, 'align': 1, 'skip': 'Ground'}),
+    'beetle': ('f680ad7e98e445eaafed1a70f2c53911', 1700, {'long': 4.1, 'align': 1}),
+    'avocado': ('fbc9211966e548f6a7c62025d559d89b', 260, {'long': 0.11}),
+    'burrito': ('e6a3647022fd4907b7d2364112d8188c', 260, {'tall': 0.19}),
+    'vinyl': ('dd27284e8c1a4622b3a0433c7cc8ee72', 240, {'long': 0.3}),
+    'jukebox': ('127cd1a00ca143af9db9cf4e58ddd956', 900, {'tall': 1.6}),
+    'robot': ('4aef60939c3743cdbaece6b1e5bda21a', 900, {'tall': 1.2}),
+    'fishboat': ('8a22e9c369d64a329c67e9a355064b2c', 1500, {'long': 11, 'align': 1}),
+    'rowboat': ('f4b38ccf5ffb46018aa7931c0e106654', 700, {'long': 3.8, 'align': 1}),
+    'clam': ('738c0d4bbe754752817ef02626f95812', 500, {'long': 0.16}),
+    'artlion': ('65fe1034b180420bbf2eb00e87092ad5', 1100, {'tall': 2.1}),
 }
 assert len(PICKS) <= SIDE * SIDE
 

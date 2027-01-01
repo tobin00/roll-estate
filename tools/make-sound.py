@@ -27,7 +27,7 @@ def sample(inst, midi):
 def filt(a, kind, hz, order=2): return sosfilt(butter(order, hz, kind, fs=SR, output='sos'), a, axis=0)
 
 class Track:  # one player: where they stand, how loud (in dB, measured at their busiest), how much room around them
-    def __init__(s, n, inst, gain, pan=0, room=.15, cut=None, low=None, loose=.006): s.a = np.zeros((n, 2)); s.inst, s.gain, s.pan, s.room, s.cut, s.low, s.loose = inst, gain, pan, room, cut, low, loose
+    def __init__(s, n, inst, gain, pan=0, room=.15, cut=None, low=None, loose=.006): s.a = np.zeros((n, 2), 'f4'); s.inst, s.gain, s.pan, s.room, s.cut, s.low, s.loose = inst, gain, pan, room, cut, low, loose
     def note(s, t, midi, length, vel=1.):
         a = sample(s.inst, midi); hold = int(length * SR); rel = int((.05 if s.inst != 'percussion' else .25) * SR); a = a[:hold + rel].copy()
         if len(a) > hold: a[hold:] *= (np.linspace(1, 0, rel)[:len(a) - hold, None]) ** 1.5
@@ -38,7 +38,7 @@ class Track:  # one player: where they stand, how loud (in dB, measured at their
         if s.cut: a = filt(a, 'low', s.cut)
         if s.low: a = filt(a, 'high', s.low)
         e = np.sqrt((a[:len(a) // 2205 * 2205] ** 2).reshape(-1, 2205 * 2).mean(1)); e = np.sort(e[e > e.max() * .03])[::-1]; e = np.sqrt((e[:max(1, len(e) // 4)] ** 2).mean())
-        s.done = a * 10 ** (s.gain / 20) / e * [np.cos((s.pan + 1) * np.pi / 4) * 1.414, np.sin((s.pan + 1) * np.pi / 4) * 1.414]
+        s.a = None; s.done = (a * 10 ** (s.gain / 20) / e * [np.cos((s.pan + 1) * np.pi / 4) * 1.414, np.sin((s.pan + 1) * np.pi / 4) * 1.414]).astype('f4')
         return s.done
 def hall(seconds, bright):
     n = int(seconds * SR); ir = rng.normal(size=(n, 2)) * np.exp(-np.arange(n) / SR * 6.9 / seconds)[:, None]; ir[:int(.012 * SR)] = 0
@@ -67,11 +67,11 @@ ALL = range(8); FORM = [('in', A[:4], None, None, 0, ()), ('a', A, TA, 'vibes', 
   ('air', A[:4], None, None, 0, ()), ('c', C, TC, 'sax', -12, ALL), ('a', A, TA, 'marimba', -12, (0, 2, 4, 6, 7)), ('air', C, None, None, 0, ()), ('b', B, TB, 'vibes', -12, ALL), ('a', A, TA, 'flute', 0, (0, 1, 4, 5, 6, 7)), ('air', A, None, None, 0, ())]
 bars = [(k, f, i, c) for k, f in enumerate(FORM) for i, c in enumerate(f[1])]; N = int((len(bars) * BAR + 3) * SR)
 
-kit = Track(N, 'percussion', -23, 0, .12, 3000); hats = Track(N, 'percussion', -37, .2, .1, 7000); conga = Track(N, 'percussion', -28, -.3, .25, 900)
+kit = Track(N, 'percussion', -23, 0, .12, 3000); conga = Track(N, 'percussion', -28, -.3, .25, 900)
 bass = Track(N, 'acoustic_bass', -20, 0, .05, 1500); keys = Track(N, 'electric_piano_1', -20, -.15, .3, 3200, loose=.01); pick = Track(N, 'acoustic_guitar_nylon', -25, .4, .3, 3800, loose=.01); strings = Track(N, 'string_ensemble_1', -29, 0, .5, 2600)
 tunes = {'vibes': Track(N, 'vibraphone', -22, -.1, .4, 4200, loose=.012), 'flute': Track(N, 'flute', -25, .1, .45, 3600, loose=.012), 'guitar': Track(N, 'acoustic_guitar_nylon', -21.5, .1, .35, 4200, loose=.012), 'sax': Track(N, 'tenor_sax', -25, .1, .4, 3000, loose=.012), 'marimba': Track(N, 'marimba', -22, -.1, .35, 3200, loose=.01)}
-band = [kit, hats, conga, bass, keys, pick, strings, *tunes.values()]
-KICK, SNARE, HAT, LOW = 36, 38, 42, 64
+band = [kit, conga, bass, keys, pick, strings, *tunes.values()]
+KICK, SNARE, LOW = 36, 38, 64
 
 for b, (k, (part, _, tune, who, move, played), i, (root, hand)) in enumerate(bars):
     at = lambda s: b * BAR + s * S16 + (S16 * .2 if s % 2 else 0) + .02   # the swing: every other sixteenth is late
@@ -80,7 +80,6 @@ for b, (k, (part, _, tune, who, move, played), i, (root, hand)) in enumerate(bar
     if not quiet:
         for s, v in ((0, 1), (10, .7)): kit.note(at(s), KICK, .3, v)
         kit.note(at(12), SNARE, .3, .42); (i % 2 and kit.note(at(4), SNARE, .3, .3))
-        for s in (2, 6, 10, 14): hats.note(at(s), HAT, .1, .8 if s % 8 == 6 else .55)
         for s, v in ((7, .7), (14, .8), (15, .5)) if i % 2 else ((7, .6),): conga.note(at(s), LOW, .3, v)
     # bass: long notes, and a step into the next chord
     fifth, step = root + 7, nxt + (1 if nxt < root else -1); step += 12 * (step < 35)

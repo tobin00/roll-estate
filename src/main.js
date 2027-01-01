@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, loadPhotos, nearestWall, cityMaterial, see, atlas, leaves, photos } from './city.js';
+import { loadCity, loadPhotos, nearestWall, cityMaterial, see, atlas, leaves, photos, garages } from './city.js';
+import { CITIES } from './cities.js';
+import * as bag from './collection.js';
 import { Ball } from './ball.js';
 import { makeProps, makeTrees } from './props.js';
 import { Items, turned } from './items.js';
@@ -14,7 +16,7 @@ const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const gain = (d) => .36 + .3 * ramp(.9, 1.8, d) * (1 - ramp(10, 18, d));
 const GAIN_CITY = .2;
 const top = (d) => 3.3 * d ** .74; // top speed in metres a second
-const GOALS = [[.3, 'Starter home'], [1, 'Curb appeal'], [3, 'Open house'], [10, 'Rowhouse ready'], [30, 'Zoning board alerted'], [80, 'Eminent domain'], [150, 'Monumental']];
+const GOALS = [[.3, 'On a roll'], [1, 'Rolling right along'], [3, 'Rolling deep'], [10, 'Steamroller'], [30, 'High roller'], [80, 'Rolling thunder'], [150, 'Roll model']];
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -33,7 +35,7 @@ const fit = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, 
 addEventListener('resize', fit); fit();
 
 let city, ball, items, state = 'title', yaw = 0, camPitch = .4, camDist = 1, clock = 0, goal = 0, dashT = 0, dashWait = 0, bumpWait = 0, count = 0, bot = params.has('bot');
-const flying = [], shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#28324d', transparent: true, opacity: .3, depthWrite: false }));
+const flying = [], shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#28324d', transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6000 }));
 const say = (n) => (n < 1 ? `${(n * 100).toFixed(n < .2 ? 1 : 0)} cm` : `${n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0)} m`);
 
 // ---------- Input ----------
@@ -42,6 +44,7 @@ const KEY = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l'
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') { if (state === 'play') { e.preventDefault(); dash(); } }
   else if (e.code === 'KeyT') { if (state === 'play') tow(); }
+  else if (e.code === 'KeyC' || (e.code === 'Escape' && state === 'bag')) { if (state === 'play' || state === 'pause' || state === 'bag') collection(); }
   else if (e.code === 'Escape' || e.code === 'KeyP') pause();
   else if (KEY[e.code]) { keys.add(KEY[e.code]); if (state === 'play') e.preventDefault(); }
 });
@@ -73,22 +76,23 @@ function dash() { if (dashWait > 0 || state !== 'play') return; dashT = .45; das
 const at = new THREE.Vector3(), half = new THREE.Vector3();
 const canTake = (size) => size < ball.d * BITE;
 let gotT = 0, biggest = START_D, idle = 0;
-function got(name) { count++; idle = 0; biggest = Math.max(biggest, ball.d); const el = $('got'); el.textContent = name; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); gotT = 1.6; }
+function got(name, size, shape, place) { count++; bag.add(name, size, shape, place); idle = 0; biggest = Math.max(biggest, ball.d); const el = $('got'); el.textContent = name; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); gotT = 1.6; }
 function takeItem(o) {
-  const t = o.t; items.take(o); at.set(o.px, t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
-  ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name); audio.pop(Math.min(1, t.size / ball.d));
+  const t = o.t; items.take(o); at.set(o.px, o.y + t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
+  ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name, Math.max(t.r * 2, t.h), t.geo); audio.pop(Math.min(1, t.size / ball.d));
 }
-const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree' };
+const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree', palm: 'Palm Tree', cypress: 'Cypress' };
 function takeTree(t) {
-  t.alive = false; at.set(t.x, t.h / 2, t.z); half.set(t.h * .25, t.h / 2, t.h * .25);
-  ball.stick(turned(t.type.data, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(TREE[t.type.kind]); audio.pop(Math.min(1, t.size / ball.d));
+  t.alive = false; at.set(t.x, t.y + t.h / 2, t.z); half.set(t.h * .25, t.h / 2, t.h * .25);
+  ball.stick(turned(t.type.data, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(TREE[t.type.kind], t.h, t.type.mesh.geometry); audio.pop(Math.min(1, t.size / ball.d));
 }
+const house = () => (city.plan.garages ? 'Victorian' : 'Rowhouse');
 function takeBuilding(b) {
-  at.set(b.cx, b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
-  ball.stick(city.lift(b), at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
-  got(b.name ?? (b.h < 17 && b.vol < 4000 ? 'Rowhouse' : b.h > 26 ? 'Office Block' : 'Building')); audio.crunch(b.size > ball.d * .4);
-  if (b.mark) { sold(b.name, `You rolled up landmark ${owned()} of ${city.landmarks.length}`, 3.6); audio.fanfare(true); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
-  else if (b.name && b.size > ball.d * .22) sold(b.name, 'You rolled up', 1.5);
+  const data = city.lift(b), shape = { ...data, pos: data.pos.slice(), nor: data.nor.slice() }; at.set(b.cx, b.y + b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
+  if (b.wrap) ball.wrap(data); else ball.stick(data, at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
+  got(b.name ?? (b.h < 17 && b.vol < 4000 ? house() : b.h > 26 ? 'Office Block' : 'Building'), Math.max(b.x1 - b.x0, b.z1 - b.z0, b.h), shape, !!b.name); audio.crunch(b.size > ball.d * .4);
+  if (b.mark) { sign(b.name, `Landmark ${owned()} of ${city.landmarks.length} rolled up`, 3.6); audio.fanfare(true); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
+  else if (b.name && b.size > ball.d * .22) sign(b.name, 'You rolled up', 1.5);
 }
 function bump(speed) {
   if (bumpWait > 0 || speed < top(ball.d) * .55) return;
@@ -102,16 +106,20 @@ function bump(speed) {
 }
 
 // ---------- Moving ----------
-const dir = new THREE.Vector2();
+const dir = new THREE.Vector2(), hill = { x: 0, y: 0 };
 function step(dt, inp) {
   const d = ball.d, v = ball.vel, max = top(d) * (dashT > 0 ? 1.9 : 1);
   dashT -= dt; dashWait -= dt; bumpWait -= dt;
   yaw -= (inp.t * 2.2 + inp.x * (1.15 + .5 * Math.max(0, inp.y))) * dt;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw); dir.set(fx * inp.y - fz * inp.x, fz * inp.y + fx * inp.x);
   if (dashT > 0 && dir.lengthSq() < .01) dir.set(fx, fz);
-  const k = 1 - Math.exp(-dt * (dir.lengthSq() > .01 ? 3.6 : 2.2)); v.x += (dir.x * max - v.x) * k; v.z += (dir.y * max - v.z) * k;
+  let gx = 0, gz = 0, go = max; if (city.hills) { // slower up a hill, faster down it, and it rolls away if you let go
+    city.hills.slope(ball.pos.x, ball.pos.z, d * .6, hill); const climb = dir.x * hill.x + dir.y * hill.y, steep = Math.hypot(hill.x, hill.y); go *= climb > 0 ? 1 / (1 + climb * 1.7) : Math.min(1.7, 1 - climb * 2.2);
+    if (steep > .035) { const pull = Math.min(.5, steep * 1.5) * max; gx = -hill.x / steep * pull; gz = -hill.y / steep * pull; if (dir.lengthSq() > .01) { gx *= .35; gz *= .35; } }
+  }
+  const k = 1 - Math.exp(-dt * (dir.lengthSq() > .01 ? 3.6 : 2.2)); v.x += (dir.x * go + gx - v.x) * k; v.z += (dir.y * go + gz - v.z) * k;
   const n = Math.max(1, Math.ceil(Math.hypot(v.x, v.z) * dt / (d * .25))), h = dt / n;
-  for (let i = 0; i < n; i++) { const x = ball.pos.x, z = ball.pos.z; ball.roll(v.x * h, v.z * h, h); touch(); walls(x, z); }
+  for (let i = 0; i < n; i++) { const x = ball.pos.x, z = ball.pos.z; ball.roll(v.x * h, v.z * h, h, city.rest); touch(); walls(x, z); }
   const [x0, z0, x1, z1] = city.box, r = ball.d / 2; ball.pos.x = Math.min(x1 - r, Math.max(x0 + r, ball.pos.x)); ball.pos.z = Math.min(z1 - r, Math.max(z0 + r, ball.pos.z));
 }
 function push(nx, nz, depth) { // out of something solid, along (nx, nz)
@@ -136,16 +144,17 @@ function touch() {
     if (canTake(t.size)) { if (l < r + t.h * .06) { takeTree(t); r = ball.d / 2; } } else if (l < r + t.h * .045) push(dx / (l || 1), dz / (l || 1), r + t.h * .045 - l);
   }
 }
+const above = (b) => b.y + b.h - ball.base; // how far a building stands up past the ball's foot, as one of them may be up a hill
 // Buildings are solid. Take the ones small enough, roll over the very low ones, and stay outside the rest.
 function walls(x0, z0) {
   const p = ball.pos; let r = ball.d / 2;
   for (let pass = 0; pass < 4; pass++) {
     let deep = 0, nx = 0, nz = 0; ball.over = 0;
     city.near(p.x, p.z, r, (b) => {
-      const m = reach(r, b.h); if (p.x < b.x0 - m || p.x > b.x1 + m || p.z < b.z0 - m || p.z > b.z1 + m) return;
+      const tall = above(b), m = tall > .01 ? reach(r, tall) : canTake(b.size) ? r * .5 : 0; if (p.x < b.x0 - m || p.x > b.x1 + m || p.z < b.z0 - m || p.z > b.z1 + m) return;
       const w = nearestWall(b, p.x, p.z); if (w.d >= m) return;
       if (canTake(b.size)) { takeBuilding(b); r = ball.d / 2; }
-      else if (b.h < r * .55) ball.over = Math.max(ball.over, b.h * Math.min(1, (m - w.d) / m)); // low enough to roll across the roof
+      else if (tall < r * .55) ball.over = Math.max(ball.over, tall * Math.min(1, (m - w.d) / m)); // low enough to roll across the roof
       else if (m - w.d > deep) { deep = m - w.d; nx = w.nx; nz = w.nz; }
     });
     if (deep < r * 1e-3) return;
@@ -156,7 +165,7 @@ function walls(x0, z0) {
 }
 function wedged(x, z) {
   const r = ball.d / 2; let deep = 0;
-  city.near(x, z, r, (b) => { if (b.h >= r * .55 && !canTake(b.size)) deep = Math.max(deep, reach(r, b.h) - nearestWall(b, x, z).d); });
+  city.near(x, z, r, (b) => { const tall = above(b); if (tall >= r * .55 && !canTake(b.size)) deep = Math.max(deep, reach(r, tall) - nearestWall(b, x, z).d); });
   return deep;
 }
 
@@ -165,40 +174,44 @@ function tow() {
   const p = ball.pos, r = ball.d / 2; let best = 1e9, bx, bz;
   for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) for (const s of city.roadsIn(p.x + i * 50, p.z + j * 50)) for (const q of [.1, .3, .5, .7, .9]) {
     const x = s[0] + (s[2] - s[0]) * q, z = s[1] + (s[3] - s[1]) * q, l = Math.hypot(x - p.x, z - p.z);
-    if (l < best && l > ball.d * 8 + 12) { let ok = true; city.near(x, z, r, (b) => { if (nearestWall(b, x, z).d < r * 1.1) ok = false; }); if (ok) { best = l; bx = x; bz = z; } }
+    if (l < best && l > ball.d * 8 + 12) { let ok = !city.inWater(x, z); city.near(x, z, r, (b) => { if (nearestWall(b, x, z).d < r * 1.1) ok = false; }); if (ok) { best = l; bx = x; bz = z; } }
   }
   idle = 0; if (best > 1e8) return; p.x = bx; p.z = bz; ball.vel.set(0, 0, 0); items.stream(p.x, p.z, ball.d); audio.whoosh(); view(0, true);
 }
 
 // ---------- Camera ----------
+const UP = new THREE.Vector3(0, 1, 0), leanTo = new THREE.Vector3();
+// Cornices and bay windows are only worth drawing up close.
+function detail(d) { const near = Math.max(260, Math.min(900, d * 34)); for (const m of city.trims.values()) { const s = m.geometry.boundingSphere; m.visible = s.center.distanceTo(camera.position) - s.radius < near; } }
 const eye = new THREE.Vector3(), aim = new THREE.Vector3(), flat = new THREE.Vector3();
 function view(dt, snap) {
   const d = ball.d, want = d * (d < 1 ? 4.6 : 4.6 - Math.min(1.7, Math.log10(d) * .85)); camDist += (want - camDist) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
   // Tip up over any building between the ball and the eye.
   let need = .36 + .2 * ramp(2, 4.5, d) * (1 - ramp(14, 30, d)); // higher at tree size, to see over them
   const bx = Math.sin(yaw), bz = Math.cos(yaw);
-  for (let i = 1; i <= 8; i++) { const s = camDist * i / 8, b = city.buildingAt(ball.pos.x + bx * s, ball.pos.z + bz * s, d * .06); if (b) need = Math.max(need, Math.min(.95, Math.atan2(b.h + d * .15 - d * .5, s) + .04)); }
+  for (let i = 1; i <= 8; i++) { const s = camDist * i / 8, b = city.buildingAt(ball.pos.x + bx * s, ball.pos.z + bz * s, d * .06); const over = (b ? above(b) : 0) + d * .15 - d * .5; if (b) need = Math.max(need, Math.min(.95, Math.atan2(over, s) + .04));
+    if (city.hills) need = Math.max(need, Math.min(1.1, Math.atan2(city.ground(ball.pos.x + bx * s, ball.pos.z + bz * s) - ball.base - d * .2, s) + .05)); }
   camPitch += (need - camPitch) * (snap ? 1 : 1 - Math.exp(-dt * (need > camPitch ? 7 : 2)));
-  aim.set(ball.pos.x, d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
+  aim.set(ball.pos.x, ball.base + d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
   camera.position.copy(eye); see.value.set(ball.pos.x, ball.pos.y, ball.pos.z, d / 2); camera.lookAt(aim);
-  const far = Math.min(7500, Math.max(420, d * 75)); camera.near = Math.max(.008, d * .12); camera.far = far; scene.fog.near = far * .3; scene.fog.far = far * .97; camera.updateProjectionMatrix();
-  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, 0, ball.pos.z); shadow.scale.setScalar(d * .52);
+  const far = Math.min(city.plan.far, Math.max(420, d * 75)); camera.near = Math.max(.008, d * .12); camera.far = far; scene.fog.near = far * .3; scene.fog.far = far * .97; camera.updateProjectionMatrix();
+  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, ball.base, ball.pos.z); if (city.hills) { city.hills.slope(ball.pos.x, ball.pos.z, d * .5, hill); shadow.quaternion.setFromUnitVectors(UP, leanTo.set(-hill.x, 1, -hill.y).normalize()); } detail(d); shadow.scale.setScalar(d * .52);
 }
 
 // ---------- Signs ----------
-let soldT = 0;
-function sold(name, small, t, plain) { const el = $('sold'); el.querySelector('small').textContent = small; el.querySelector('strong').textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.toggle('plain', !!plain); el.classList.add('on'); soldT = t; }
+let signT = 0;
+function sign(name, small, t) { const el = $('sign'); el.querySelector('small').textContent = small; el.querySelector('strong').textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); signT = t; }
 // The goal: every landmark, smallest first, with the size you need to be.
 const owned = () => city.landmarks.filter((l) => !l.alive).length;
-function marks() { $('marks').firstElementChild.textContent = `Landmarks: ${owned()} of ${city.landmarks.length}`; $('marks').lastElementChild.replaceChildren(...[...city.landmarks].sort((a, b) => a.size - b.size).map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : `at ${say(b.size / BITE)}`) : 'SOLD'; li.append(s); return li; })); }
+function marks() { $('marks').firstElementChild.textContent = `Landmarks: ${owned()} of ${city.landmarks.length}`; $('marks').lastElementChild.replaceChildren(...[...city.landmarks].sort((a, b) => a.size - b.size).map((b) => { const li = document.createElement('li'); li.className = b.alive ? (canTake(b.size) ? 'ok' : '') : 'done'; li.append(b.name); const s = document.createElement('span'); s.textContent = b.alive ? (canTake(b.size) ? 'Ready!' : `at ${say(b.size / BITE)}`) : 'Rolled!'; li.append(s); return li; })); }
 let shown = '', lastReady = -1;
 function hud(dt) {
   where(dt);
   const d = ball.d, s = say(d); if (s !== shown) $('dia').textContent = shown = s;
-  while (goal < GOALS.length && d >= GOALS[goal][0]) { sold(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8, true); audio.fanfare(); goal++; }
+  while (goal < GOALS.length && d >= GOALS[goal][0]) { sign(GOALS[goal][1], `You grew to ${say(GOALS[goal][0]).replace(/\.0+(?= )/, '')}`, 1.8); audio.fanfare(); goal++; }
   const a = goal ? GOALS[goal - 1][0] : START_D, b = GOALS[goal]?.[0]; $('goal').textContent = b ? `Next: ${say(b).replace(/\.0+(?= )/, '')}` : 'Landmark time'; $('bar').style.transform = `scaleX(${b ? Math.log(d / a) / Math.log(b / a) : 1})`;
   const ready = city.landmarks.filter((l) => l.alive && canTake(l.size)).length; if (ready !== lastReady) { lastReady = ready; marks(); }
-  if (gotT > 0 && (gotT -= dt) <= 0) $('got').textContent = ''; if (soldT > 0 && (soldT -= dt) <= 0) $('sold').classList.remove('on');
+  if (gotT > 0 && (gotT -= dt) <= 0) $('got').textContent = ''; if (signT > 0 && (signT -= dt) <= 0) $('sign').classList.remove('on');
   $('dash').classList.toggle('wait', dashWait > 0); idle += dt; $('tow').classList.toggle('call', idle > 14);
   const el = $('arrow'); let n = null, D = 1e9; if (d > 12) for (const l of city.landmarks) if (l.alive) { const q = Math.hypot(l.cx - ball.pos.x, l.cz - ball.pos.z) + (canTake(l.size) ? 0 : 9000); if (q < D) { D = q; n = l; } }
   el.style.display = n ? 'flex' : 'none'; if (n) { const x = n.cx - ball.pos.x, z = n.cz - ball.pos.z; el.firstElementChild.style.transform = `rotate(${Math.atan2(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))}rad)`; el.lastElementChild.textContent = `${n.name}, ${Math.round(Math.hypot(x, z) / 10) * 10} m`; }
@@ -213,9 +226,10 @@ function where(dt) {
   const c = close(city.corners), s = `${close(city.hoods)[2]}|${corner(city.streets[c[2]], city.streets[c[3]])}`; if (s === here) return;
   here = s; const [hood, streets] = s.split('|'), el = $('where'); el.firstElementChild.textContent = hood; el.lastElementChild.textContent = streets;
 }
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function win() {
-  state = 'won'; $('sold').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
+  state = 'won'; $('wonhead').innerHTML = `You rolled <br>${city.plan.short}`; $('wontop').textContent = `All ${NUM[city.landmarks.length]} landmarks, rolled up`; $('sign').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
   $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.`;
 }
 $('again').onclick = () => location.reload();
@@ -247,12 +261,13 @@ function frame(now) {
     clock += dt; items.step(dt); step(dt, bot ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
-    const c = city.landmarks[0], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * 430, 150, c.cz + Math.sin(a) * 430); aim.set(c.cx, 45, c.cz); camera.lookAt(aim);
+    const v = city.plan.view, c = city.landmarks[v.mark], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * v.away, c.y + v.up, c.cz + Math.sin(a) * v.away); aim.set(c.cx, c.y + v.look, c.cz); camera.lookAt(aim); detail(40);
     if (camera.aspect > 1) camera.rotateY(.3); camera.near = 5; camera.far = 5000; scene.fog.near = 900; scene.fog.far = 4800; camera.updateProjectionMatrix(); camera.getWorldDirection(flat).setY(0).normalize(); items.stream(c.cx, c.cz, 30);
   }
-  if (state !== 'pause') {
+  if (state === 'bag') bag.tick(renderer, looksLike);
+  if (state !== 'pause' && state !== 'bag') {
     ball.draw(); const hw = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); // corner of the view
-    items.draw(state === 'title' ? city.landmarks[0].cx : ball.pos.x, state === 'title' ? city.landmarks[0].cz : ball.pos.z, camera.position, flat, camPitch > .8 && state === 'play' ? -1 : Math.cos(Math.min(1.5, hw * 1.2)));
+    items.draw(state === 'title' ? city.landmarks[city.plan.view.mark].cx : ball.pos.x, state === 'title' ? city.landmarks[city.plan.view.mark].cz : ball.pos.z, camera.position, flat, camPitch > .8 && state === 'play' ? -1 : Math.cos(Math.min(1.5, hw * 1.2)));
     cpu += performance.now() - t0; renderer.render(scene, camera);
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
@@ -262,34 +277,70 @@ function frame(now) {
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }
-function pause() { if (state === 'play') { state = 'pause'; audio.pause(true); sold('Open house paused', 'Press P or tap II to go on', 1e9, true); } else if (state === 'pause') { state = 'play'; audio.pause(false); soldT = .01; } }
+function pause() { if (state === 'play') { state = 'pause'; audio.pause(true); sign('Taking a breather', 'Press P or tap II to roll on', 1e9); } else if (state === 'pause') { state = 'play'; audio.pause(false); signT = .01; } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
 $('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow(); }; $('mute').onclick = (e) => e.currentTarget.classList.toggle('off', !audio.toggle()); $('dash').addEventListener('pointerdown', dash);
 
-function begin() {
-  $('title').hidden = true; $('hud').hidden = false; state = 'play'; items.stream(ball.pos.x, ball.pos.z, ball.d); marks(); view(0, true); $('play').blur(); sold('Roll up all five landmarks', 'To win', 4.5, true);
+// The collection: a pause with something to look at.
+let before = 'play';
+function collection() {
+  if (state === 'bag') { $('bag').hidden = true; state = before; if (before === 'won') $('won').hidden = false; else { $('hud').hidden = false; if (before === 'play') audio.pause(false); } return; }
+  before = state === 'pause' ? 'play' : state; if (state === 'pause') signT = .01; state = 'bag'; audio.pause(true); $('hud').hidden = true; $('won').hidden = true; $('sign').classList.remove('on'); keys.clear();
+  const first = (k) => items.trees.find((t) => t.kind === k).mesh.geometry;
+  bag.open([...items.types.map((t) => ({ name: t.name, size: Math.max(t.r * 2, t.h), shape: t.geo })), ...['urban', 'oak', 'maple', 'cherry', ...(city.plan.garages ? ['palm', 'cypress'] : [])].map((k) => ({ name: TREE[k], size: 9, shape: tall(first(k)) }))], count); $('shut').focus();
 }
-$('play').onclick = () => { audio.start(); begin(); };
+const talls = new Map(), tall = (g) => { if (!talls.has(g)) talls.set(g, g.clone()); return talls.get(g); };
+$('open').onclick = collection; $('shut').onclick = collection; $('see').onclick = collection;
+
+// ---------- Choosing where to start ----------
+let parts, looksLike, loading = null;
+const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? params.get('city') : cityKeys[Math.floor(Math.random() * cityKeys.length)];
+async function visit(key) { // put a city on screen, in place of the last one
+  if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
+  if (city) { scene.remove(city.group); city.group.traverse((m) => m.geometry?.dispose()); items.dispose(); }
+  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; lastReady = -1; here = '';
+  $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
+}
+function choices(title, list, back) { // list: [name, note, what to do]
+  $('title').hidden = true; $('pick').hidden = false; $('picking').textContent = title; $('back').onclick = back;
+  $('choices').replaceChildren(...list.map(([name, note, go]) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = name; s.textContent = note; b.append(n, s); b.onclick = () => go(b); return b; })); $('choices').firstElementChild.focus({ preventScroll: true });
+}
+const pickCity = () => choices('Pick a city', cityKeys.map((k) => [CITIES[k].name, CITIES[k].note, () => { visit(k); pickSpot(k); }]), () => { $('pick').hidden = true; $('title').hidden = false; });
+const pickSpot = (k) => choices(`Where in ${CITIES[k].short}?`, CITIES[k].starts.map((s) => [s[0], s[1], async (b) => {
+  if (b.parentElement.classList.contains('busy')) return; b.parentElement.classList.add('busy'); b.lastElementChild.textContent = 'Rolling out the streets…';
+  await new Promise((r) => setTimeout(r, 30)); while (city.plan !== CITIES[k]) await new Promise((r) => setTimeout(r, 80)); b.parentElement.classList.remove('busy'); begin(s[2], s[3]);
+}]), pickCity);
+// The nearest bit of pavement with room for the ball.
+function spot(x, z, r) {
+  let best = 1e9, out = { x, z, yaw: 0 };
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const s of city.roadsIn(x + i * 50, z + j * 50)) for (const q of [.15, .3, .5, .7, .85]) for (const side of [-1, 1]) {
+    const dx = s[2] - s[0], dz = s[3] - s[1], l = Math.hypot(dx, dz) || 1, o = side * (s[4] / 2 + 1.4), X = s[0] + dx * q - dz / l * o, Z = s[1] + dz * q + dx / l * o, d = Math.hypot(X - x, Z - z);
+    if (d < best && !city.inWater(X, Z) && !city.buildingAt(X, Z, r + 1.2)) { best = d; out = { x: X, z: Z, yaw: Math.atan2(-dx, -dz) }; }
+  }
+  return out;
+}
+function begin(x, z) {
+  const d = ball.d, p = params.has('at') ? (([a, b]) => ({ x: a, z: b, yaw: 0 }))(params.get('at').split(',').map(Number)) : spot(x, z, d / 2); ball.pos.set(p.x, d / 2, p.z); yaw = +(params.get('yaw') ?? p.yaw); ball.roll(0, 0, 1, city.rest);
+  while (goal < GOALS.length && d >= GOALS[goal][0]) goal++;
+  for (const id of ['title', 'pick']) $(id).hidden = true; $('hud').hidden = false; state = 'play'; items.stream(p.x, p.z, d); marks(); view(0, true); sign(`Roll up all ${NUM[city.landmarks.length]} landmarks`, 'To win', 4.5);
+}
+$('play').onclick = () => { audio.start(); pickCity(); };
 
 (async () => {
-  city = null; const [c, props, trees, walls] = await Promise.all([loadCity(), makeProps(), makeTrees(), loadPhotos()]); photos.value = walls; atlas.value = props.atlas; leaves.value = trees.leaves;
-  const propMat = cityMaterial(false), leafy = cityMaterial(false, true);
-  scene.add(c.group, shadow); ball = new Ball(leafy, +(params.get('d') ?? START_D)); scene.add(ball.group);
-  items = new Items(c, propMat, leafy, props.types, trees.geos); scene.add(items.group);
-  const [x, z] = (params.get('at') ?? '31,-262').split(',').map(Number); ball.pos.set(x, ball.d / 2, z); yaw = +(params.get('yaw') ?? 0);
-  while (goal < GOALS.length && ball.d >= GOALS[goal][0]) goal++;
-  city = c; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`; const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
-  if (params.has('go')) begin();
+  const [props, trees, walls] = await Promise.all([makeProps(), makeTrees(), loadPhotos()]); photos.value = walls; atlas.value = props.atlas; leaves.value = trees.leaves;
+  looksLike = cityMaterial(false, true); parts = { propMat: cityMaterial(false), props, trees }; ball = new Ball(looksLike, +(params.get('d') ?? START_D)); scene.add(shadow, ball.group); await visit(chosen);
+  const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
+  if (params.has('go')) { const s = city.plan.starts[+(params.get('start') ?? 0)]; begin(s[2], s[3]); }
   // For tests: run the rules without drawing. ram(d) drives a ball of size d hard into 60 buildings it can't take.
   if (params.has('bot')) window.ram = (d) => {
     const out = { runs: 0, inside: 0, jumps: 0, stuck: 0 }, big = city.buildings.filter((b) => b.alive && b.h > d && b.size > d * 1.2);
     for (let i = 0; i < 60; i++) {
-      const b = big[(i * 7919) % big.length], a = i * 2.4, R = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + d * 3 + 2; ball.vol = d ** 3; ball.pos.set(b.cx + Math.cos(a) * R, d / 2, b.cz + Math.sin(a) * R); if (wedged(ball.pos.x, ball.pos.z) > 0) continue;
+      const b = big[(i * 7919) % big.length], a = i * 2.4, R = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + d * 3 + 2; ball.vol = d ** 3; ball.pos.set(b.cx + Math.cos(a) * R, d / 2, b.cz + Math.sin(a) * R); ball.base = city.rest(ball.pos.x, ball.pos.z, d / 2); if (wedged(ball.pos.x, ball.pos.z) > 0) continue;
       out.runs++; ball.vel.set(0, 0, 0); let jump = 0; const go = (x, z, sec) => { for (let t = 0; t < sec; t += 1 / 60) { yaw = Math.atan2(-x, -z); const q = ball.pos.clone(); step(1 / 60, { x: 0, y: 1, t: 0 }); jump = Math.max(jump, Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) / (top(ball.d) / 60 + ball.d * .02)); ball.vol = d ** 3; } };
       go(b.cx - ball.pos.x, b.cz - ball.pos.z, 1 + R / top(d)); if (wedged(ball.pos.x, ball.pos.z) > d * .06) out.inside++; if (jump > 3) out.jumps++;
-      const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++;
+      const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++; if ((wedged(ball.pos.x, ball.pos.z) > d * .06 || !free) && params.has('why')) (out.why ??= []).push([b.id, b.name, Math.round(ball.pos.x), Math.round(ball.pos.z), +wedged(ball.pos.x, ball.pos.z).toFixed(2), +above(b).toFixed(1)]);
     } return out;
   };
-  if (params.has('bot')) window.city = c, window.ballRef = ball, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
+  if (params.has('bot')) window.city = city, window.ballRef = ball, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
 })().catch((e) => { console.error(e); $('play').textContent = 'The city didn’t load. Refresh to try again'; });
 requestAnimationFrame(frame);
