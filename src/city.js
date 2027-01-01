@@ -42,7 +42,7 @@ function groundMaterial(land, kerb) { // kerb: how wide the pavement is
         outgoingLight = mix(base * (ambHigh * .7 + sunCol * .5 * s), skyAt(r), min(f, .75)) + sunCol * s * pow(max(dot(r, sunDir), 0.), mix(260., 60., far)) * 1.6;
       } else { // a photo at three sizes at once, so you never see it repeat
         bool grass = kind < 4 && (kind != 0 || base.g > base.r * 1.02), road = kind > 5; float layer = road ? 11. : grass ? 13. : 12., size = road ? 4. : grass ? 2.2 : 3.1;
-        vec2 p = vP / size; vec3 g = texture(photos, vec3(p, layer)).rgb * 2., g2 = texture(photos, vec3(p * .137 + .3, layer)).rgb * 2.; float fine = smoothstep(.02, .004, w);
+        vec2 p = vP / size; vec3 g = texture(photos, vec3(p, layer)).rgb * 2., g2 = rich > .5 ? texture(photos, vec3(p * .137 + .3, layer)).rgb * 2. : vec3(1.); float fine = smoothstep(.02, .004, w) * rich;
         if (fine > 0.) g *= mix(vec3(1.), texture(photos, vec3(p * 5.3 + .2, layer)).rgb * 2., fine * .8);
         g *= mix(vec3(1.), g2, road ? .35 : .5); base *= g * g; float n = texture2D(uNoise, vP * .019).r + texture2D(uNoise, vP * .0043).g; base *= 1. + (n - 1.) * (grass ? .5 : .16); if (grass) base.r *= 1. + (n - 1.) * .5;
         if (kind == 0 && !grass) { // the ground between buildings: worn concrete, with yards gone green
@@ -55,7 +55,7 @@ function groundMaterial(land, kerb) { // kerb: how wide the pavement is
         if (kind == 7) base = mix(base, vec3(.66, .65, .62) * (.7 + .5 * n * .5), smoothstep(.2 - w, .2 + w, abs(fract(vLane.x / 1.25) - .5)) * (.55 + .45 * smoothstep(.34, .6, texture2D(uNoise, vP * .41).g))); // a crossing
         if (kind == 5 || kind == 4) { vec2 j = abs(fract(vP / 1.5) - .5); float line = smoothstep(.492, .497, max(j.x, j.y)) * smoothstep(.1, .015, w); base *= 1. - .45 * line; base *= .93 + .14 * fract(sin(dot(floor(vP / 1.5), vec2(12.9, 78.2))) * 43758.5); }
         if (kind == 6) { float wear = .55 + .45 * smoothstep(.35, .6, texture2D(uNoise, vP * .37).r); base = mix(base, vec3(.72, .5, .09), step(.45, fract(vLane.y / 7.)) * smoothstep(.075, .065, abs(vLane.x)) * step(.5, vLane.y) * wear); shineOf = vec2(.02, .35); }
-        vec3 nn = w < .03 ? relief(up, h * smoothstep(.03, .006, w)) : up; outgoingLight = lit(base, nn, up, shineOf, 0.);
+        vec3 nn = w < .03 && rich > .5 ? relief(up, h * smoothstep(.03, .006, w)) : up; outgoingLight = lit(base, nn, up, shineOf, 0.);
       }`);
   };
   m.customProgramCacheKey = () => 'ground'; return m;
@@ -154,7 +154,7 @@ export function cityMaterial(cut, leafy) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${cut ? `vec3 toBall = see.xyz - cameraPosition; float along = dot(vQ - cameraPosition, toBall) / dot(toBall, toBall);
         if (along > 0. && along < .97) { float off = length(vQ - cameraPosition - toBall * along) / see.w;
-          if (off < 1.15 || (off < 1.6 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard; }` : ''}
+          if (fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) > smoothstep(1.02, 1.75, off)) discard; }` : ''}
         ${leafy ? `vec2 at = vec2(-vW.x - 4., vW.y); vec4 leaf = texture2D(leaves, at);
         if (vW.x < -3.5 && vW.x > -9.) { if (vClear < 1. && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) >= vClear) discard;
           float far = max(0., log2(max(length(dFdx(at)), length(dFdy(at))) * 2048.)); // leaves thin out as they shrink, so ask less of them
@@ -165,7 +165,9 @@ export function cityMaterial(cut, leafy) {
         #ifdef USE_COLOR_ALPHA
         float kind = floor(vColor.a * 25.5 + .5); bool front = kind > 11.5 && kind < 23.5; if (front) kind -= 12.; vec2 spot = vW.x < -9. ? vec2(-vW.x - 10., vW.y) : vW;
         vec3 grain = texture(photos, vec3(spot.x, -spot.y, 0.) / vec3(vec2(SIZE[int(min(kind, 11.))]), 1.) + vec3(0., 0., kind > 10.5 ? 6. : kind)).rgb * 2.;
-        if (kind < 11.5 && (vW.x >= 0. || vW.x < -9.)) { diffuseColor.rgb *= grain * grain; bumpOf = dot(grain, vec3(.333)); }
+        if (kind < 11.5 && (vW.x >= 0. || vW.x < -9.)) { bumpOf = dot(grain, vec3(.333)); if (rich > .5) { float layer = kind > 10.5 ? 6. : kind, size = SIZE[int(min(kind, 11.))]; bool roof_ = vW.x < -9.; float far = smoothstep(.01, .12, fwidth(spot.x) + fwidth(spot.y));
+          vec3 wide = texture(photos, vec3(spot.yx / size * .173 + .37, layer)).rgb * 2.; diffuseColor.rgb *= mix(grain * grain, vec3(1.), far * .55) * mix(vec3(1.), wide, roof_ ? .7 : .35); // the same photo again, much larger, so the eye finds no grid
+          vec4 wear = texture2D(uNoise, spot * vec2(.031, roof_ ? .027 : .011) + vColor.rg * 7.), spots = texture2D(uNoise, spot * .0071 + vColor.gb * 3.); diffuseColor.rgb *= 1. + (wear.r * .6 + spots.g * .5 - .55) * (roof_ ? .55 : .3); } else diffuseColor.rgb *= grain * grain; }
         if (vW.x >= 0.) {
           vec2 c = vW / vec2(2.5, 3.2), g = fract(c) - vec2(.5, .55), f = abs(g), id = floor(c); float px = max(fwidth(c.x), fwidth(c.y)), near = smoothstep(.9, .3, px);
           bool glass = kind > 10.5, stone = kind > 1.5 && kind < 4.5; // offices, then the grand stone ones with tall windows, then houses
@@ -193,7 +195,7 @@ export function cityMaterial(cut, leafy) {
         #endif`);
     finish(s, `vec3 wn = ${WORLD_NORMAL}, flatN = wn; vec2 gloss = vec2(0.); float leafLight = 0.;
       #ifdef USE_COLOR_ALPHA
-      if (bumpOf > 0.) { float w = length(fwidth(vRay)); if (w < .05) wn = relief(wn, bumpOf * .012 * smoothstep(.05, .01, w)); }
+      if (bumpOf > 0. && rich > .5) { float w = length(fwidth(vRay)); if (w < .05) wn = relief(wn, bumpOf * .012 * smoothstep(.05, .01, w)); }
       if (pane_ > 0.) gloss = vec2(kind > 10.5 ? .3 : .16, pane_);
       #endif
       ${cut ? '' : 'if (vW.x < -1.5 && vW.x > -3.5) gloss = vec2(.035, .7);'}

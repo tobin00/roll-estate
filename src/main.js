@@ -37,7 +37,7 @@ const camera = new THREE.PerspectiveCamera(52, 1, .01, 400);
 const birds = flocks(), sky = light.makeSky(noise()); scene.add(sky, birds.mesh, puff.cloud, ...light.lamps);
 
 // ---------- Resolution follows the frame rate ----------
-const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap; const kept = (() => { try { return JSON.parse(localStorage.getItem('roll-estate-speed')); } catch { return null; } })(); if (kept && !params.has('fixed')) { ratio = Math.min(cap, kept.ratio); light.quality.level = kept.level; } // what this device settled on last time
+const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap; const kept = (() => { try { return JSON.parse(localStorage.getItem('roll-estate-speed')); } catch { return null; } })(); if (params.has('q')) light.quality.level = +params.get('q'); else if (kept && !params.has('fixed')) { ratio = Math.min(cap, kept.ratio); light.quality.level = kept.level; } // what this device settled on last time
 const fit = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 66 : 52; camera.updateProjectionMatrix(); };
 addEventListener('resize', fit); fit();
 
@@ -292,7 +292,7 @@ function frame(now) {
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
     const fps = frames / acc; $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
-    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { if (light.quality.level === 2 && ratio < cap) light.quality.level = 1; else ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .7) light.quality.level = Math.max(0, light.quality.level - 1); if (ratio <= .9) items.treeCap = 2500; try { localStorage.setItem('roll-estate-speed', JSON.stringify({ ratio, level: light.quality.level })); } catch { /* not kept here */ } } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
+    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { const q = light.quality; if (q.level !== 1) ratio = Math.max(.7, ratio - .2); q.level = Math.max(0, q.level - 1); slow = 0; fit(); if (q.level === 0) items.treeCap = 2500; try { localStorage.setItem('roll-estate-speed', JSON.stringify({ ratio, level: light.quality.level })); } catch { /* not kept here */ } } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }

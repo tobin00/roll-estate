@@ -8,11 +8,11 @@ export const U = {
   sunDir: { value: SUN }, sunCol: col(2.55, 2.05, 1.46), ambHigh: col(.4, .54, .78), ambLow: col(.31, .27, .24), skyHigh: col(.09, .25, .6), skyLow: col(.46, .63, .82),
   nearMap: { value: null }, farMap: { value: null }, nearM: { value: new THREE.Matrix4() }, farM: { value: new THREE.Matrix4() },
   shade: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, y: near and far shadows on or off. z, w: how far to step off a surface before asking if it is in shadow
-  time: { value: 0 }, dusk: { value: 0 }, ridge: { value: 1 }, uNoise: { value: null },
+  time: { value: 0 }, dusk: { value: 0 }, ridge: { value: 1 }, rich: { value: 1 }, uNoise: { value: null },
 };
 // vRay runs from the eye to the surface, in world directions. Working from the eye keeps the sums exact when the ball is tiny and far from the map's middle.
 const PARS = `
-varying vec3 vRay; uniform vec3 sunDir, sunCol, ambHigh, ambLow, skyHigh, skyLow; uniform highp sampler2DShadow nearMap, farMap; uniform mat4 nearM, farM; uniform vec4 shade; uniform float time, dusk; uniform sampler2D uNoise;
+varying vec3 vRay; uniform vec3 sunDir, sunCol, ambHigh, ambLow, skyHigh, skyLow; uniform highp sampler2DShadow nearMap, farMap; uniform mat4 nearM, farM; uniform vec4 shade; uniform float time, dusk, rich; uniform sampler2D uNoise;
 vec3 skyAt(vec3 d) { float h = max(d.y, 0.), s = max(dot(d, sunDir), 0.); vec3 low = mix(skyLow, vec3(.4, .4, .6), dusk * .9 * smoothstep(.7, -.6, dot(normalize(d.xz + 1e-4), normalize(sunDir.xz)))); return mix(low, skyHigh, pow(h, .55)) + mix(vec3(1., .78, .5), vec3(1.5, .62, .2), dusk) * (.2 * pow(s, 6.) * (1. - h * .6) + .35 * pow(s, 60.)); }
 float dark(highp sampler2DShadow m, vec3 c, float texel) { c.z -= texel * .05; vec2 o = vec2(texel * .9, texel * .4);
   return (texture(m, c) + texture(m, c + vec3(o.x, o.y, 0.)) + texture(m, c + vec3(-o.y, o.x, 0.)) + texture(m, c + vec3(-o.x, -o.y, 0.)) + texture(m, c + vec3(o.y, -o.x, 0.))) * .2; }
@@ -20,7 +20,7 @@ float sunlit(vec3 n) { // 1 in the sun, 0 in shadow: a sharp map round the ball,
   float s = 1., k = 0.; // whatever could shade a spot near the ball is in the sharp map too, so there the wide one need not be asked
   if (shade.x > 0.) { vec3 c = (nearM * vec4(vRay + n * shade.z, 1.)).xyz; vec2 e = abs(c.xy - .5); k = smoothstep(.5, .42, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = mix(1., dark(nearMap, c, 1. / float(textureSize(nearMap, 0).x)), k); }
   if (shade.y > 0. && k < 1.) { vec3 c = (farM * vec4(vRay + n * shade.w, 1.)).xyz; vec2 e = abs(c.xy - .5); float f = smoothstep(.5, .44, max(e.x, e.y)) * (1. - k); if (f > 0. && c.z < 1.) s = min(s, mix(1., dark(farMap, c, 1. / float(textureSize(farMap, 0).x)), f)); }
-  vec2 g = (cameraPosition.xz + vRay.xz) * .00085 + vec2(time * .0011, time * .0006); return s * mix(1., smoothstep(.62, .46, texture2D(uNoise, g).r * .6 + texture2D(uNoise, g * 2.3).g * .4), .42); // clouds pass over
+  if (rich < .5) return s; vec2 g = (cameraPosition.xz + vRay.xz) * .00085 + vec2(time * .0011, time * .0006); return s * mix(1., smoothstep(.62, .46, texture2D(uNoise, g).r * .6 + texture2D(uNoise, g * 2.3).g * .4), .42); // clouds pass over
 }
 vec3 relief(vec3 n, float h) { // tilt a surface by a height, in metres, without needing a second picture
   vec3 px = dFdx(vRay), py = dFdy(vRay), a = cross(py, n), b = cross(n, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g); }
@@ -28,7 +28,7 @@ vec3 relief(vec3 n, float h) { // tilt a surface by a height, in metres, without
 vec3 lit(vec3 albedo, vec3 n, vec3 flatN, vec2 shine, float through) {
   float nl = dot(n, sunDir), sun = max(nl, 0.); if (through > 0.) sun = mix(sun, .55 + .45 * abs(nl), through);
   float s = sun > 0. ? sunlit(flatN) : 0.; vec3 v = normalize(vRay), c = albedo * (mix(ambLow, ambHigh, n.y * .5 + .5) + sunCol * sun * s);
-  if (shine.y > 0.) { vec3 r = reflect(v, n); float f = shine.x + (1. - shine.x) * pow(1. - max(dot(-v, n), 0.), 5.); vec3 env = r.y > 0. ? skyAt(r) : mix(skyLow, vec3(.3, .29, .27), smoothstep(0., -.25, r.y));
+  if (shine.y > 0. && (rich > .5 || shine.x > .1)) { vec3 r = reflect(v, n); float f = shine.x + (1. - shine.x) * pow(1. - max(dot(-v, n), 0.), 5.); vec3 env = r.y > 0. ? skyAt(r) : mix(skyLow, vec3(.3, .29, .27), smoothstep(0., -.25, r.y));
     c = mix(c, env, f * shine.y) + sunCol * s * shine.y * (pow(max(dot(r, sunDir), 0.), 90.) * (.3 + 2.5 * shine.x)); }
   return c;
 }
@@ -53,11 +53,11 @@ export function makeSky(noise) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vRay; void main() { vRay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 10., 1.); gl_Position = p.xyww; gl_Position.z *= .999999; }',
     fragmentShader: `uniform float ridge; ${PARS}
-      float puff(vec2 p) { return texture2D(uNoise, p).r * .5 + texture2D(uNoise, p * 2.03 + .1).g * .27 + texture2D(uNoise, p * 4.1 + .3).b * .15 + texture2D(uNoise, p * 8.3 + .7).a * .08; }
+      float puff(vec2 p) { if (rich < .5) return texture2D(uNoise, p).r * .62 + texture2D(uNoise, p * 2.03 + .1).g * .38; return texture2D(uNoise, p).r * .5 + texture2D(uNoise, p * 2.03 + .1).g * .27 + texture2D(uNoise, p * 4.1 + .3).b * .15 + texture2D(uNoise, p * 8.3 + .7).a * .08; }
       void main() { vec3 d = normalize(vRay); vec3 c = skyAt(vec3(d.x, max(d.y, .015), d.z));
-        if (d.y > .01) { vec2 p = d.xz / (d.y + .16) * .016 + time * .00006; float n = puff(p), k = smoothstep(.49, .62, n) * smoothstep(.01, .16, d.y), lit = clamp((n - puff(p + sunDir.xz * .004)) * 5. + .72, 0., 1.); c = mix(c, mix(mix(vec3(.5, .58, .7), vec3(.5, .36, .46), dusk), mix(vec3(1.3, 1.2, 1.08), vec3(1.7, .95, .55), dusk), lit), k * .88); }
+        if (d.y > .01) { vec2 p = d.xz / (d.y + .16) * .016 + time * .00006; float n = puff(p), k = smoothstep(.49, .62, n) * smoothstep(.01, .16, d.y), lit = rich < .5 ? .8 : clamp((n - puff(p + sunDir.xz * .004)) * 5. + .72, 0., 1.); c = mix(c, mix(mix(vec3(.5, .58, .7), vec3(.5, .36, .46), dusk), mix(vec3(1.3, 1.2, 1.08), vec3(1.7, .95, .55), dusk), lit), k * .88); }
         float round = atan(d.z, d.x) * .159155; // hills along the horizon: two ridges, the further one paler
-        for (int i = 1; i >= 0; i--) { float f = float(i), h = texture2D(uNoise, vec2(round * .08 + f * .37, .21 + f * .3)).r * .7 + texture2D(uNoise, vec2(round * .25 + f * .1, .63)).g * .25 + texture2D(uNoise, vec2(round * 1.1, .17)).b * .05; h = (max(0., h - .3) * (.05 + .05 * f) + .003) * ridge; c = mix(c, mix(skyAt(vec3(d.x, .02, d.z)) * vec3(.62, .68, .8), skyAt(vec3(d.x, .02, d.z)), .25 + .4 * f), smoothstep(h + .0012, h - .0012, d.y) * smoothstep(-.05, 0., d.y)); }
+        if (d.y < .08 && rich > .5) for (int i = 1; i >= 0; i--) { float f = float(i), h = texture2D(uNoise, vec2(round * .08 + f * .37, .21 + f * .3)).r * .7 + texture2D(uNoise, vec2(round * .25 + f * .1, .63)).g * .25 + texture2D(uNoise, vec2(round * 1.1, .17)).b * .05; h = (max(0., h - .3) * (.05 + .05 * f) + .003) * ridge; c = mix(c, mix(skyAt(vec3(d.x, .02, d.z)) * vec3(.62, .68, .8), skyAt(vec3(d.x, .02, d.z)), .25 + .4 * f), smoothstep(h + .0012, h - .0012, d.y) * smoothstep(-.05, 0., d.y)); }
         c += sunCol * (smoothstep(.9994, .9998, dot(d, sunDir)) * 4. + pow(max(dot(d, sunDir), 0.), 900.) * .6);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -97,7 +97,7 @@ function aim(l, x, y, z, size, depth) {
 export function wideDue(x, z, size, yaw) { last.age++; return quality.level > 0 && (Math.abs(size / last.size - 1) > .25 || Math.hypot(x - last.x, z - last.z) > size * .12 || (last.stale && last.age > 20)); }
 export const stale = () => { last.stale = true; };
 export function shine(camera, x, y, z, nearSize, farSize, wide, dt) {
-  U.time.value += dt; eye.makeTranslation(camera.position); const s = U.shade.value;
+  U.time.value += dt; U.rich.value = quality.level > 0 ? 1 : 0; eye.makeTranslation(camera.position); const s = U.shade.value;
   if (wide) { const t = aim(far, x, y, z, farSize, 1400); farWorld.copy(far.shadow.matrix); s.w = t * 1.5; Object.assign(last, { x, z, size: farSize, age: 0, stale: false }); }
   if ((quality.level > 1 && nearSize) || !near.shadow.map) { const t = aim(near, x, y, z, nearSize, 60 + nearSize * 14); U.nearM.value.multiplyMatrices(near.shadow.matrix, eye); s.z = t * 1.5; }
   U.farM.value.multiplyMatrices(farWorld, eye); U.nearMap.value = near.shadow.map?.depthTexture ?? null; U.farMap.value = far.shadow.map?.depthTexture ?? U.nearMap.value; // a map must always be there, even unused, or the graphics chip refuses to draw
