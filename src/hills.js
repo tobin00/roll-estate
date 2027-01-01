@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 export function makeHills({ x: X, z: Z, cell, nx, nz, h }) {
-  const H = Float32Array.from(h, (v) => v / 10), at = (i, j) => H[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
+  const H = h ? Float32Array.from(h, (v) => v / 10) : new Float32Array(nx * nz), at = (i, j) => H[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const ground = (x, z) => {
     let u = Math.min(nx - 1.001, Math.max(0, (x - X) / cell)), v = Math.min(nz - 1.001, Math.max(0, (z - Z) / cell)); const i = Math.floor(u), j = Math.floor(v), k = j * nx + i, a = H[k], d = H[k + nx + 1]; u -= i; v -= j;
     return u > v ? a + (H[k + 1] - a) * u + (d - H[k + 1]) * v : a + (d - H[k + nx]) * u + (H[k + nx] - a) * v;
@@ -16,9 +16,6 @@ export function makeHills({ x: X, z: Z, cell, nx, nz, h }) {
     for (const q of [.4, .75]) { const d = r * q, drop = r - Math.sqrt(r * r - d * d); for (let k = 0; k < 8; k++) y = Math.max(y, ground(x + Math.cos(k * .785) * d, z + Math.sin(k * .785) * d) - drop); }
     return y;
   };
-  const light = new THREE.Vector3(-.55, .8, .45).normalize();
-  const shade = (x, z) => { const c = cell, a = (ground(x - c, z) - ground(x + c, z)) / (2 * c), b = (ground(x, z - c) - ground(x, z + c)) / (2 * c), l = Math.hypot(a, 1, b); return .5 + .5 * Math.max(0, (a * light.x + light.y + b * light.z) / l) / light.y; };
-
   // ---------- Painting on the ground ----------
   const BLOCK = 25, blocks = new Map(); // one mesh to every 25 squares, 800 m
   const clip = (p, axis, edge, keep) => { // p is [x, z, u, v, ...]; keeps the side where axis(x, z) - edge has the sign of keep
@@ -34,9 +31,9 @@ export function makeHills({ x: X, z: Z, cell, nx, nz, h }) {
   function put(p, kind, i, j, convex) {
     const n = p.length / 4; if (n < 3) return; const key = Math.floor(i / BLOCK) * 1000 + Math.floor(j / BLOCK);
     let b = blocks.get(key); if (!b) blocks.set(key, (b = { pos: [], lane: [], tone: [], idx: [] }));
-    const o = b.pos.length / 3; for (let k = 0; k < p.length; k += 4) { b.pos.push(p[k], ground(p[k], p[k + 1]), p[k + 1]); b.lane.push(p[k + 2], p[k + 3]); b.tone.push(kind, shade(p[k], p[k + 1])); }
-    if (convex || n === 3) for (let k = 2; k < n; k++) b.idx.push(o, o + k - 1, o + k);
-    else { V.length = 0; for (let k = 0; k < p.length; k += 4) V.push(new THREE.Vector2(p[k], p[k + 1])); for (const t of THREE.ShapeUtils.triangulateShape(V, [])) b.idx.push(o + t[0], o + t[1], o + t[2]); }
+    const o = b.pos.length / 3; for (let k = 0; k < p.length; k += 4) { b.pos.push(p[k], ground(p[k], p[k + 1]), p[k + 1]); b.lane.push(p[k + 2], p[k + 3]); const c = cell, a = p[k], q = p[k + 1]; b.tone.push(kind, h ? (ground(a + c, q) - ground(a - c, q)) / (2 * c) : 0, h ? (ground(a, q + c) - ground(a, q - c)) / (2 * c) : 0, 0); }
+    if (convex || n === 3) for (let k = 2; k < n; k++) (b.idx[kind] ??= []).push(o, o + k - 1, o + k);
+    else { V.length = 0; for (let k = 0; k < p.length; k += 4) V.push(new THREE.Vector2(p[k], p[k + 1])); for (const t of THREE.ShapeUtils.triangulateShape(V, [])) (b.idx[kind] ??= []).push(o + t[0], o + t[1], o + t[2]); }
   }
   function cut(p, kind, i0, j0, i1, j1, convex) { // halve it until it sits in one square, then along the square's diagonal
     if (p.length < 12) return;
@@ -54,17 +51,15 @@ export function makeHills({ x: X, z: Z, cell, nx, nz, h }) {
   return {
     ground, slope, rest,
     area(list, kind) { for (const p of list) { const q = []; for (let k = 0; k < p.length; k += 2) q.push(p[k], p[k + 1], 0, 0); paint(q, kind, false); } },
-    strip(g, kind) { // g: what strips() in city.js makes, four corners to a stretch of street
-      const P = g.attributes.position.array, L = g.attributes.lane.array, I = g.index.array, c = (k) => [P[k * 3], P[k * 3 + 2], L[k * 2], L[k * 2 + 1]];
+    strip({ pos: P, lane: L, idx: I }, kind) { // what strips() in city.js makes
+      const c = (k) => [P[k * 3], P[k * 3 + 2], L[k * 2], L[k * 2 + 1]];
       for (let k = 0; k < I.length; k += 6) { const q = I[k + 4]; paint([...c(q - 3), ...c(q - 2), ...c(q), ...c(q - 1)], kind, true); }
     },
     meshes(material) {
       const out = []; for (const b of blocks.values()) {
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('lane', new THREE.Float32BufferAttribute(b.lane, 2)); g.setAttribute('tone', new THREE.Float32BufferAttribute(b.tone, 2)); g.setIndex(b.idx);
-        const m = new THREE.Mesh(g, material); m.matrixAutoUpdate = false; m.renderOrder = -9; out.push(m);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('lane', new THREE.Float32BufferAttribute(b.lane, 2)); g.setAttribute('tone', new THREE.Float32BufferAttribute(b.tone, 4)); g.setIndex([6, 5, 3, 2, 1, 4, 0].flatMap((k) => b.idx[k] ?? [])); // the top layer first, so the chip can skip what it hides
+        const m = new THREE.Mesh(g, material); m.matrixAutoUpdate = false; m.renderOrder = 1; out.push(m);
       } blocks.clear(); return out;
     },
   };
 }
-// What is painted, in order: each lies a hair above the one before.
-export const TONES = ['#d3d3b4', '#8fcf6a', '#5cc3e6', '#8fcf6a', '#c9bda6', '#e4dac8', '#7d8494'];

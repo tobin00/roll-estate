@@ -1,7 +1,8 @@
 // The static world: ground, buildings and trees.
 import * as THREE from 'three';
 import { feel } from './props.js';
-import { makeHills, TONES } from './hills.js';
+import { makeHills } from './hills.js';
+import { finish, WORLD_NORMAL } from './light.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
@@ -16,48 +17,42 @@ const bounds = (p) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0
 const triangulate = (p) => { const v = []; for (let i = 0; i < p.length; i += 2) v.push(new THREE.Vector2(p[i], p[i + 1])); return THREE.ShapeUtils.triangulateShape(v, []); };
 const areaOf = (p) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; };
 
-// ---------- Ground: four flat layers painted in order, with no depth test, so they never flicker ----------
+// ---------- Ground: land, park, water, island, pier, pavement and street, in one material ----------
 
-function groundMaterial(color, kind) {
-  const m = new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = { value: noise() };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP; attribute vec2 lane; varying vec2 vLane;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = (modelMatrix * vec4(position,1.)).xz; vLane = lane;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP; varying vec2 vLane; uniform sampler2D uNoise;')
-      .replace('#include <color_fragment>', `
-        float n = texture2D(uNoise, vP * 1.7).r + texture2D(uNoise, vP * .21).g + texture2D(uNoise, vP * .017).b;
-        diffuseColor.rgb *= 1. + (n - 1.5) * ${kind === 'water' ? '.1' : '.26'};
-        ${kind === 'walk' ? `vec2 j = abs(fract(vP / 1.2) - .5); float w = fwidth(vP.x) + fwidth(vP.y);
-          diffuseColor.rgb *= 1. - .14 * smoothstep(.485, .495, max(j.x, j.y)) * smoothstep(.12, .02, w);` : ''}
-        ${kind === 'road' ? `float dash = step(.45, fract(vLane.y / 7.)) * step(abs(vLane.x), .075) * step(.5, vLane.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .82, .32), dash);` : ''}`);
-  };
-  m.customProgramCacheKey = () => 'ground' + kind;
-  return m;
-}
-function hillMaterial() { // every layer at once, as they would fight over depth if drawn apart
+const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#5d5f64'];
+function groundMaterial(land) {
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = { value: noise() }; s.uniforms.tones = { value: TONES.map((c) => new THREE.Color(c)) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane, tone; varying vec2 vP, vLane; varying float vShade; flat varying float vKind; const float LAYER[7] = float[7](0., 1., 2., 3., 1., 3., 4.);')
+    Object.assign(s.uniforms, { uNoise: { value: noise() }, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind; const float LAYER[7] = float[7](1., 2., 3., 4., 2., 4., 5.);')
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vP = position.xz; vLane = lane; vShade = tone.y; vKind = tone.x;
-        // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen.
+        vP = position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x);
+        // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen. The plain under everything is a touch further.
         // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
-        mvPosition = vec4(mat3(viewMatrix) * (position - cameraPosition) * (1. - LAYER[int(tone.x + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying float vShade; flat varying float vKind; uniform sampler2D uNoise; uniform vec3 tones[7];')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = tones[int(vKind + .5)];
-        float n = texture2D(uNoise, vP * .21).r + texture2D(uNoise, vP * .023).g + texture2D(uNoise, vP * 1.9).b; diffuseColor.rgb *= 1. + (n - 1.5) * .24;
-        if (vKind > 4.5 && vKind < 5.5) { vec2 j = abs(fract(vP / 1.2) - .5); float w = fwidth(vP.x) + fwidth(vP.y); diffuseColor.rgb *= 1. - .14 * smoothstep(.485, .495, max(j.x, j.y)) * smoothstep(.12, .02, w); }
-        if (vKind > 5.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .82, .32), step(.45, fract(vLane.y / 7.)) * step(abs(vLane.x), .075) * step(.5, vLane.y));
-        diffuseColor.rgb *= vShade;`);
+        mvPosition = vec4(mat3(viewMatrix) * (position - cameraPosition) * (tone.w < 0. ? 1.004 : 1. - LAYER[int(vKind + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind; uniform sampler2D uNoise; uniform sampler2DArray photos; uniform vec3 tones[7];');
+    finish(s, `
+      int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vP.x) + fwidth(vP.y);
+      if (kind == 2) { // water: ripples that tip the sky's reflection about
+        vec2 a = vP * .035 + vec2(time * .006, time * .004), b = vP * .11 - vec2(time * .011, -time * .007), e = vP * .46 + vec2(-time * .03, time * .02); vec4 q = texture2D(uNoise, a) + texture2D(uNoise, b) + texture2D(uNoise, e) * smoothstep(3., .3, w) - 1.5;
+        vec3 n = normalize(vec3(q.x * .11, 1., q.y * .11)); float far = smoothstep(.5, 12., w); n = normalize(mix(n, vec3(0., 1., 0.), far * .6));
+        vec3 v = normalize(vRay), r = reflect(v, n); r.y = abs(r.y); float f = .03 + .97 * pow(1. - max(dot(-v, n), 0.), 5.), s = sunlit(vec3(0., 1., 0.));
+        outgoingLight = mix(base * (ambHigh * .7 + sunCol * .5 * s), skyAt(r), min(f, .75)) + sunCol * s * pow(max(dot(r, sunDir), 0.), mix(260., 60., far)) * 1.6;
+      } else { // a photo at three sizes at once, so you never see it repeat
+        bool grass = kind < 4 && (kind != 0 || base.g > base.r * 1.02), road = kind == 6; float layer = road ? 11. : grass ? 13. : 12., size = road ? 4. : grass ? 2.2 : 3.1;
+        vec2 p = vP / size; vec3 g = texture(photos, vec3(p, layer)).rgb * 2., g2 = texture(photos, vec3(p * .137 + .3, layer)).rgb * 2.; float fine = smoothstep(.02, .004, w);
+        if (fine > 0.) g *= mix(vec3(1.), texture(photos, vec3(p * 5.3 + .2, layer)).rgb * 2., fine * .8);
+        g *= mix(vec3(1.), g2, road ? .35 : .5); base *= g * g; float n = texture2D(uNoise, vP * .019).r + texture2D(uNoise, vP * .0043).g; base *= 1. + (n - 1.) * (grass ? .5 : .16); if (grass) base.r *= 1. + (n - 1.) * .5;
+        float h = dot(g, vec3(.333)) * (grass ? .02 : .004); vec2 shineOf = vec2(0.);
+        if (kind == 5 || kind == 4) { vec2 j = abs(fract(vP / 1.5) - .5); float line = smoothstep(.492, .497, max(j.x, j.y)) * smoothstep(.1, .015, w); base *= 1. - .45 * line; base *= .93 + .14 * fract(sin(dot(floor(vP / 1.5), vec2(12.9, 78.2))) * 43758.5); }
+        if (road) { float wear = .55 + .45 * smoothstep(.35, .6, texture2D(uNoise, vP * .37).r); base = mix(base, vec3(.72, .5, .09), step(.45, fract(vLane.y / 7.)) * smoothstep(.075, .065, abs(vLane.x)) * step(.5, vLane.y) * wear); shineOf = vec2(.02, .35); }
+        vec3 nn = w < .03 ? relief(up, h * smoothstep(.03, .006, w)) : up; outgoingLight = lit(base, nn, up, shineOf, 0.);
+      }`);
   };
-  return m;
+  m.customProgramCacheKey = () => 'ground'; return m;
 }
 let noiseTex;
-function noise() {
+export function noise() {
   if (noiseTex) return noiseTex;
   const n = 128, d = new Uint8Array(n * n * 4);
   let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -73,21 +68,11 @@ function noise() {
   noiseTex.generateMipmaps = true; noiseTex.needsUpdate = true;
   return noiseTex;
 }
-function flatMesh(pos, idx, lane, color, kind, order) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('lane', new THREE.Float32BufferAttribute(lane ?? new Float32Array(pos.length / 3 * 2), 2));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, groundMaterial(color, kind));
-  m.renderOrder = order; m.frustumCulled = false; m.matrixAutoUpdate = false;
-  return m;
+function plain(y, kind) { // a great flat square under the whole map
+  const g = new THREE.BufferGeometry(), R = 12000; g.setAttribute('position', new THREE.Float32BufferAttribute([-R, y, -R, R, y, -R, R, y, R, -R, y, R], 3)); g.setAttribute('lane', new THREE.Float32BufferAttribute(new Float32Array(8), 2));
+  g.setAttribute('tone', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [kind, 0, 0, -1]), 4)); g.setIndex([0, 1, 2, 0, 2, 3]); return g;
 }
-function polys(list, color, kind, order) {
-  const pos = [], idx = [];
-  for (const p of list) { const o = pos.length / 3; for (let i = 0; i < p.length; i += 2) pos.push(p[i], 0, p[i + 1]); for (const t of triangulate(p)) idx.push(o + t[0], o + t[1], o + t[2]); }
-  return flatMesh(pos, idx, null, color, kind, order);
-}
-function strips(roads, extra, color, kind, order) {
+function strips(roads, extra) { // four corners to each stretch of street
   const pos = [], idx = [], lane = [];
   for (const { w, p } of roads) {
     const half = w / 2 + extra, n = p.length / 2; let along = w >= 11 ? 1 : -1e6;
@@ -106,7 +91,7 @@ function strips(roads, extra, color, kind, order) {
       if (i) { const q = o + i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); }
     }
   }
-  return flatMesh(pos, idx, lane, color, kind, order);
+  return { pos, idx, lane };
 }
 
 // ---------- Buildings: one mesh per 400 m square, each building a known run of its index buffer ----------
@@ -143,14 +128,14 @@ export function cityMaterial(cut, leafy) {
         ${leafy ? `vec2 at = vec2(-vW.x - 4., vW.y); vec4 leaf = texture2D(leaves, at);
         if (vW.x < -3.5 && vW.x > -9.) { if (vClear < 1. && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) >= vClear) discard;
           float far = max(0., log2(max(length(dFdx(at)), length(dFdy(at))) * 2048.)); // leaves thin out as they shrink, so ask less of them
-          if (leaf.a * (1. + far * .3) < .45) discard; diffuseColor.rgb *= leaf.rgb * 1.1; }` : ''}
+          if (leaf.a * (1. + far * .3) < .45) discard; diffuseColor.rgb *= leaf.rgb * vec3(.74, .8, .78); }` : ''}
         ${cut ? '' : `vec3 pic = texture2D(atlas, vec2(-vW.x - 2., vW.y)).rgb;
         if (vW.x < -1.5 && vW.x > -3.5) diffuseColor.rgb = mix(vec3(dot(pic, vec3(.3, .59, .11))), pic, 1.25) * 1.25 + .012; // a little brighter, to sit with the rest`}
+        float pane_ = 0., bumpOf = 0.;
         #ifdef USE_COLOR_ALPHA
         float kind = floor(vColor.a * 25.5 + .5); bool front = kind > 11.5 && kind < 23.5; if (front) kind -= 12.; vec2 spot = vW.x < -9. ? vec2(-vW.x - 10., vW.y) : vW;
         vec3 grain = texture(photos, vec3(spot.x, -spot.y, 0.) / vec3(vec2(SIZE[int(min(kind, 11.))]), 1.) + vec3(0., 0., kind > 10.5 ? 6. : kind)).rgb * 2.;
-        if (kind < 11.5 && (vW.x >= 0. || vW.x < -9.)) diffuseColor.rgb *= grain * grain;
-        if (kind > 1.5 && kind < 3.5) diffuseColor.rgb *= 1.22; // pale stone glows in the sun
+        if (kind < 11.5 && (vW.x >= 0. || vW.x < -9.)) { diffuseColor.rgb *= grain * grain; bumpOf = dot(grain, vec3(.333)); }
         if (vW.x >= 0.) {
           vec2 c = vW / vec2(2.5, 3.2), g = fract(c) - vec2(.5, .55), f = abs(g), id = floor(c); float px = max(fwidth(c.x), fwidth(c.y)), near = smoothstep(.9, .3, px);
           bool glass = kind > 10.5, stone = kind > 1.5 && kind < 4.5; // offices, then the grand stone ones with tall windows, then houses
@@ -173,12 +158,29 @@ export function cityMaterial(cut, leafy) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .75, .68), max(lintel * (stone ? .25 : .7), glass ? 0. : frame * .85) * near);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, vec3(.8), bars * .8 * win), mix(half_.x * half_.y * 2.6, win, near) * .94);
           if (g.y < 1.) diffuseColor.rgb *= 1. - .28 * smoothstep(.06, 0., g.y - half_.y + .05) * step(half_.y - .05, g.y) * win * near; // shade under the lintel
-          diffuseColor.rgb *= .78 + .22 * smoothstep(0., 2.5, vW.y);
+          diffuseColor.rgb *= .72 + .28 * smoothstep(0., 2.5, vW.y); pane_ = win * near * (front && vW.y < 2.75 && g.y > 1. ? 0. : 1.);
         }
         #endif`);
+    finish(s, `vec3 wn = ${WORLD_NORMAL}, flatN = wn; vec2 gloss = vec2(0.); float leafLight = 0.;
+      #ifdef USE_COLOR_ALPHA
+      if (bumpOf > 0.) { float w = length(fwidth(vRay)); if (w < .05) wn = relief(wn, bumpOf * .012 * smoothstep(.05, .01, w)); }
+      if (pane_ > 0.) gloss = vec2(.16, pane_);
+      #endif
+      ${cut ? '' : 'if (vW.x < -1.5 && vW.x > -3.5) gloss = vec2(.035, .7);'}
+      ${leafy ? 'if (vW.x < -3.5 && vW.x > -9.) { leafLight = .8; flatN = sunDir * 2.; }' : ''}
+      outgoingLight = lit(diffuseColor.rgb, wn, flatN, gloss, leafLight);`);
   };
   m.customProgramCacheKey = () => 'city' + !!cut + !!leafy;
   return m;
+}
+
+// What casts a shadow where leaves are see-through.
+export function leafDepth() {
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => { s.uniforms.leaves = leaves;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = wall;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform sampler2D leaves;').replace('#include <map_fragment>', 'if (vW.x < -3.5 && vW.x > -9. && texture2D(leaves, vec2(-vW.x - 4., vW.y)).a < .35) discard;');
+  }; return m;
 }
 
 // Grows typed arrays as it goes: plain ones took five times the memory, more than an old iPad has.
@@ -273,19 +275,13 @@ export async function loadCity(plan, onProgress) {
   // Ground
   const roads = raw.roads.map(([w, ...p]) => ({ w: w / 10, p: sc(p) }));
   const parks = raw.parks.map(sc).map((p) => ({ p, b: bounds(p) })), islands = raw.islands.map(sc).map((p) => ({ p, b: bounds(p) })), water = raw.water.map(sc).map((p) => ({ p, b: bounds(p) }));
-  const hills = raw.hills && makeHills(raw.hills);
-  if (hills) { // the sea lies flat under everything, and the land is laid on top
-    const sea = flatMesh([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], [0, 1, 2, 0, 2, 3], null, '#5cb6da', 'water', -10); sea.matrix.makeScale(12000, 1, 12000); group.add(sea);
-    hills.area(raw.land.map(sc), 0); hills.area(parks.map((o) => o.p), 1); hills.area(water.map((o) => o.p), 2); hills.area(islands.map((o) => o.p), 3); hills.area(raw.piers.map(sc), 4);
-    onProgress?.(.55); await new Promise((r) => setTimeout(r));
-    for (const [extra, kind] of [[2.6, 5], [0, 6]]) hills.strip(strips(roads, extra, '#fff', 'x', 0).geometry, kind);
-    group.add(...hills.meshes(hillMaterial()));
-  } else {
-    const base = flatMesh([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], [0, 1, 2, 0, 2, 3], null, '#c3d69b', 'grass', -10); base.matrix.makeScale(9000, 1, 9000);
-    group.add(base,
-      polys(parks.map((o) => o.p), '#8fcf6a', 'park', -9), polys(water.map((o) => o.p), '#5cc3e6', 'water', -8), polys(islands.map((o) => o.p), '#8fcf6a', 'park', -7),
-      strips(roads, 3.2, '#e9dfcc', 'walk', -6), strips(roads, 0, '#7d8494', 'road', -5));
-  }
+  const hills = raw.hills && makeHills(raw.hills), [bx, bz, ex, ez] = raw.box, paint = hills ?? makeHills({ x: bx - 200, z: bz - 200, cell: 64, nx: Math.ceil((ex - bx + 400) / 64) + 1, nz: Math.ceil((ez - bz + 400) / 64) + 1 });
+  const floor = groundMaterial(hills ? '#918b76' : '#68753f'), under = new THREE.Mesh(plain(hills ? -.15 : 0, hills ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
+  if (hills) paint.area(raw.land.map(sc), 0);
+  paint.area(parks.map((o) => o.p), 1); paint.area(water.map((o) => o.p), 2); paint.area(islands.map((o) => o.p), 3); if (hills) paint.area(raw.piers.map(sc), 4);
+  onProgress?.(.55); await new Promise((r) => setTimeout(r));
+  for (const [extra, kind] of [[hills ? 2.6 : 3.2, 5], [0, 6]]) paint.strip(strips(roads, extra), kind);
+  group.add(...paint.meshes(floor));
   const ground = hills?.ground ?? (() => 0);
 
   const grid = new Map(), roadGrid = new Map();
@@ -329,7 +325,7 @@ export async function loadCity(plan, onProgress) {
     g.setAttribute('color', new THREE.BufferAttribute(ch.col.slice(0, ch.n * 4), 4, true));
     g.setAttribute('wall', new THREE.BufferAttribute(ch.wall.slice(0, ch.n * 2), 2));
     g.setIndex(new THREE.BufferAttribute(ch.idx.slice(0, ch.m), 1));
-    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; if (set === trims) { g.computeBoundingSphere(); m.trim = true; } group.add(m); set.set(k, m);
+    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.castShadow = true; if (set === trims) { g.computeBoundingSphere(); m.trim = true; } group.add(m); set.set(k, m);
   }
 
   // Lookups

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, loadPhotos, nearestWall, cityMaterial, see, atlas, leaves, photos, garages } from './city.js';
+import { loadCity, loadPhotos, noise, leafDepth, nearestWall, cityMaterial, see, atlas, leaves, photos, garages } from './city.js';
 import { CITIES } from './cities.js';
 import * as bag from './collection.js';
 import { Ball } from './ball.js';
 import { makeProps, makeTrees } from './props.js';
 import { Items, turned } from './items.js';
 import * as audio from './audio.js';
+import * as light from './light.js';
 
 // ---------- Rules ----------
 const START_D = .1;
@@ -23,11 +24,11 @@ const params = new URLSearchParams(location.search);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const SKY = new THREE.Color('#bfe6f5');
-renderer.setClearColor(SKY);
+renderer.setClearColor(SKY); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .82; // film's way with bright light: it rolls off instead of clipping
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(SKY, 100, 400);
 const camera = new THREE.PerspectiveCamera(52, 1, .01, 400);
-scene.add(new THREE.HemisphereLight('#eaf6ff', '#b99f86', 2.1));
-const sun = new THREE.DirectionalLight('#fff1d6', 2.3); sun.position.set(-.55, .8, .45); scene.add(sun);
+const sky = light.makeSky(noise()); scene.add(sky, ...light.lamps);
 
 // ---------- Resolution follows the frame rate ----------
 const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap;
@@ -90,7 +91,7 @@ const house = () => (city.plan.garages ? 'Victorian' : 'Rowhouse');
 function takeBuilding(b) {
   const data = city.lift(b), shape = { ...data, pos: data.pos.slice(), nor: data.nor.slice() }; at.set(b.cx, b.y + b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
   if (b.wrap) ball.wrap(data); else ball.stick(data, at, half); ball.vol += b.vol * 1.91 * GAIN_CITY;
-  got(b.name ?? (b.h < 17 && b.vol < 4000 ? house() : b.h > 26 ? 'Office Block' : 'Building'), Math.max(b.x1 - b.x0, b.z1 - b.z0, b.h), shape, !!b.name); audio.crunch(b.size > ball.d * .4);
+  got(b.name ?? (b.h < 17 && b.vol < 4000 ? house() : b.h > 26 ? 'Office Block' : 'Building'), Math.max(b.x1 - b.x0, b.z1 - b.z0, b.h), shape, !!b.name); audio.crunch(b.size > ball.d * .4); light.stale();
   if (b.mark) { sign(b.name, `Landmark ${owned()} of ${city.landmarks.length} rolled up`, 3.6); audio.fanfare(true); marks(); if (city.landmarks.every((l) => !l.alive)) setTimeout(win, 3800); }
   else if (b.name && b.size > ball.d * .22) sign(b.name, 'You rolled up', 1.5);
 }
@@ -194,8 +195,8 @@ function view(dt, snap) {
   camPitch += (need - camPitch) * (snap ? 1 : 1 - Math.exp(-dt * (need > camPitch ? 7 : 2)));
   aim.set(ball.pos.x, ball.base + d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
   camera.position.copy(eye); see.value.set(ball.pos.x, ball.pos.y, ball.pos.z, d / 2); camera.lookAt(aim);
-  const far = Math.min(city.plan.far, Math.max(420, d * 75)); camera.near = Math.max(.008, d * .12); camera.far = far; scene.fog.near = far * .3; scene.fog.far = far * .97; camera.updateProjectionMatrix();
-  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, ball.base, ball.pos.z); if (city.hills) { city.hills.slope(ball.pos.x, ball.pos.z, d * .5, hill); shadow.quaternion.setFromUnitVectors(UP, leanTo.set(-hill.x, 1, -hill.y).normalize()); } detail(d); shadow.scale.setScalar(d * .52);
+  const far = Math.min(city.plan.far, Math.max(420, d * 75)); camera.near = Math.max(.008, d * .12); camera.far = far; scene.fog.near = far * .12; scene.fog.far = far * .97; camera.updateProjectionMatrix();
+  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, ball.base, ball.pos.z); if (city.hills) { city.hills.slope(ball.pos.x, ball.pos.z, d * .5, hill); shadow.quaternion.setFromUnitVectors(UP, leanTo.set(-hill.x, 1, -hill.y).normalize()); } detail(d); shadow.scale.setScalar(d * (light.quality.level ? .3 : .52));
 }
 
 // ---------- Signs ----------
@@ -262,18 +263,21 @@ function frame(now) {
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
     const v = city.plan.view, c = city.landmarks[v.mark], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * v.away, c.y + v.up, c.cz + Math.sin(a) * v.away); aim.set(c.cx, c.y + v.look, c.cz); camera.lookAt(aim); detail(40);
-    if (camera.aspect > 1) camera.rotateY(.3); camera.near = 5; camera.far = 5000; scene.fog.near = 900; scene.fog.far = 4800; camera.updateProjectionMatrix(); camera.getWorldDirection(flat).setY(0).normalize(); items.stream(c.cx, c.cz, 30);
+    if (camera.aspect > 1) camera.rotateY(.3); camera.near = 5; camera.far = 5000; scene.fog.near = 700; scene.fog.far = 4800; camera.updateProjectionMatrix(); camera.getWorldDirection(flat).setY(0).normalize(); items.stream(c.cx, c.cz, 30);
   }
-  if (state === 'bag') bag.tick(renderer, looksLike);
+  if (state === 'bag') { light.studio(true); bag.tick(renderer, looksLike); light.studio(false); }
   if (state !== 'pause' && state !== 'bag') {
     ball.draw(); const hw = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); // corner of the view
-    items.draw(state === 'title' ? city.landmarks[city.plan.view.mark].cx : ball.pos.x, state === 'title' ? city.landmarks[city.plan.view.mark].cz : ball.pos.z, camera.position, flat, camPitch > .8 && state === 'play' ? -1 : Math.cos(Math.min(1.5, hw * 1.2)));
+    const title = state === 'title', mark = city.landmarks[city.plan.view.mark], X = title ? mark.cx : ball.pos.x, Y = title ? mark.y : ball.base, Z = title ? mark.cz : ball.pos.z, d = title ? 30 : ball.d;
+    const size = title ? 1100 : Math.min(1400, Math.max(110, d * 26)), wide = light.wideDue(X, Z, size); items.d = d;
+    items.draw(X, Z, camera.position, flat, camPitch > .8 && !title ? -1 : Math.cos(Math.min(1.5, hw * 1.2)), wide);
+    light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .35 : .3;
     cpu += performance.now() - t0; renderer.render(scene, camera);
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
     const fps = frames / acc; $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
-    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && ratio > .7) { ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .9) items.treeCap = 2500; } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
+    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { if (light.quality.level === 2 && ratio < cap) light.quality.level = 1; else ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .7) light.quality.level = Math.max(0, light.quality.level - 1); if (ratio <= .9) items.treeCap = 2500; } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }
@@ -298,7 +302,7 @@ const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? para
 async function visit(key) { // put a city on screen, in place of the last one
   if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
   if (city) { scene.remove(city.group); city.group.traverse((m) => m.geometry?.dispose()); items.dispose(); }
-  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; lastReady = -1; here = '';
+  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; lastReady = -1; here = ''; light.redraw();
   $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
 }
 function choices(title, list, back) { // list: [name, note, what to do]
@@ -328,7 +332,7 @@ $('play').onclick = () => { audio.start(); pickCity(); };
 
 (async () => {
   const [props, trees, walls] = await Promise.all([makeProps(), makeTrees(), loadPhotos()]); photos.value = walls; atlas.value = props.atlas; leaves.value = trees.leaves;
-  looksLike = cityMaterial(false, true); parts = { propMat: cityMaterial(false), props, trees }; ball = new Ball(looksLike, +(params.get('d') ?? START_D)); scene.add(shadow, ball.group); await visit(chosen);
+  looksLike = cityMaterial(false, true); parts = { propMat: cityMaterial(false), props, trees }; looksLike.shadow = leafDepth(); ball = new Ball(looksLike, +(params.get('d') ?? START_D)); ball.group.children[0].customDepthMaterial = looksLike.shadow; scene.add(shadow, ball.group); await visit(chosen);
   const b = $('play'); b.disabled = false; b.textContent = 'Start rolling';
   if (params.has('go')) { const s = city.plan.starts[+(params.get('start') ?? 0)]; begin(s[2], s[3]); }
   // For tests: run the rules without drawing. ram(d) drives a ball of size d hard into 60 buildings it can't take.

@@ -2,7 +2,8 @@
 // always holds the same things, so nothing is stored until you take something. Only bands that matter
 // at the ball's current size exist at all, which keeps the count about level from penny to crane.
 import * as THREE from 'three';
-import { key } from './city.js';
+import { key, leafDepth } from './city.js';
+import { nearOnly } from './light.js';
 
 const RATIO = 2.1, SMALLEST = .0095, CELL = 13, REACH = 62;
 const CAP = 420;
@@ -19,14 +20,14 @@ export class Items {
       (this.bands[i] ??= { i, size: SMALLEST * RATIO ** (i + .5), types: [], cells: new Map(), taken: new Map(), ci: 1e9, cj: 1e9 }).types.push(t);
       t.mesh = new THREE.InstancedMesh(t.geo, mat, CAP); t.mesh.frustumCulled = false; t.mesh.count = 0; t.mesh.matrixAutoUpdate = false;
       t.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(t.mesh);
-      t.data = asData(t);
+      t.data = asData(t); nearOnly(t.mesh);
     }
     this.bands = this.bands.filter(Boolean);
     this.shopGrid = new Map();
     for (const s of city.shops) { const k = key(Math.floor(s.x / 30), Math.floor(s.z / 30)), a = this.shopGrid.get(k); a ? a.push(s.kind) : this.shopGrid.set(k, [s.kind]); }
     this.trees = trees.map(({ kind, geo }) => { // one instanced mesh per kind
       const m = new THREE.InstancedMesh(geo, leafy, 3000); m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return { kind, mesh: m, data: asData({ geo }) };
+      m.castShadow = true; m.customDepthMaterial = leafy.shadow ??= leafDepth(); m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return { kind, mesh: m, data: asData({ geo }) };
     });
     this.nearTrees = []; this.treeAt = null; this.treeCap = 6000;
     const named = (k) => this.trees.find((t) => t.kind === k), cherry = named('cherry'), own = { p: named('palm'), y: named('cypress') }, green = ['urban', 'oak', 'maple'].map(named), shade = ['#ffffff', '#e4ecd2', '#f3f0d8', '#d6e6cf', '#fbf3dc'].map((c) => new THREE.Color(c));
@@ -106,7 +107,8 @@ export class Items {
   }
 
   // Write only what the camera can see. cam: position and flat view direction.
-  draw(x, z, cam, dir, cosHalf) {
+  draw(x, z, cam, dir, cosHalf, all) { // all: the trees too that are out of sight, for their shadows
+    const { d = 1 } = this;
     for (const t of this.types) t.mesh.count = 0;
     this.live = 0;
     for (const b of this.bands) {
@@ -122,11 +124,11 @@ export class Items {
         write(m.instanceMatrix.array, m.count++ * 16, o.px, hop + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
       }
     }
-    for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
+    for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; m.castShadow = t.size > d * .1; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
     let n = 0; for (const k of this.trees) k.mesh.count = 0;
     for (const t of this.nearTrees) {
       if (n >= this.treeCap) break; const m = t.type.mesh; if (!t.alive || m.count >= 3000) continue;
-      const vx = t.x - cam.x, vz = t.z - cam.z, l = Math.hypot(vx, vz); if (l > t.h * 2 && vx * dir.x + vz * dir.z < cosHalf * l) continue;
+      const vx = t.x - cam.x, vz = t.z - cam.z, l = Math.hypot(vx, vz); if (!all && l > t.h * 5 && vx * dir.x + vz * dir.z < cosHalf * l) continue;
       const far = Math.hypot(t.x - x, t.z - z) / this.treeR; if (far > 1) continue;
       write(m.instanceMatrix.array, m.count * 16, t.x, t.y, t.z, t.i, t.h * (far > .85 ? (1 - far) / .15 : 1)); t.color.toArray(m.instanceColor.array, m.count * 3); m.count++; n++;
     }

@@ -23,7 +23,8 @@ WEST, SOUTH, EAST, NORTH = -77.0605, 38.868, -76.9765, 38.9045
 
 # Order matters: the game's shader knows these by number.
 KINDS = ['brick', 'painted', 'limestone', 'marble', 'sandstone', 'stucco', 'concrete', 'siding', 'tile', 'slate', 'metal', 'glass']
-PHOTOS = ['red_brick_03', 'brick_wall_13', 'marble_01', 'Marble012', 'sandstone_blocks_05', 'white_plaster_02', 'concrete_wall_008', 'exterior_wall_cladding', 'clay_roof_tiles_02', 'grey_roof_01', 'box_profile_metal_sheet']
+PHOTOS = ['red_brick_03', 'brick_wall_13', 'marble_01', 'Marble012', 'sandstone_blocks_05', 'white_plaster_02', 'concrete_wall_008', 'exterior_wall_cladding', 'clay_roof_tiles_02', 'grey_roof_01', 'box_profile_metal_sheet',
+          'asphalt_04', 'Concrete034', 'Grass004']  # the last three are streets, pavements and lawns
 COLORS = {  # the first few are the commonest
     'brick': ['#b9634c', '#ad5c49', '#c27158', '#a25848', '#c4826a', '#b56c55', '#cb9a79', '#96594b'],
     'painted': ['#e9ddc6', '#8fb0c4', '#d9a49a', '#c9cfae', '#e7c987', '#f1eee6', '#9fb9a5', '#b9c2cc', '#d98f78'],
@@ -151,7 +152,7 @@ def photo(name):
         else: open(path, 'wb').write(curl(json.loads(curl(f'https://api.polyhaven.com/files/{name}'))['Diffuse']['1k']['jpg']['url']))
     a = np.asarray(Image.open(path).convert('RGB').resize((S, S), Image.LANCZOS)) / 255.
     return a ** 2.2
-STRONG = {'Marble012': .8, 'white_plaster_02': .8, 'box_profile_metal_sheet': 1.2, 'concrete_wall_008': 1.3, 'red_brick_03': .9, 'sandstone_blocks_05': .8, 'clay_roof_tiles_02': .8, 'exterior_wall_cladding': 1.5, 'marble_01': 1.3}
+STRONG = {'Marble012': .8, 'white_plaster_02': .8, 'box_profile_metal_sheet': 1.2, 'concrete_wall_008': 1.3, 'red_brick_03': .9, 'sandstone_blocks_05': .8, 'clay_roof_tiles_02': .8, 'exterior_wall_cladding': 1.5, 'marble_01': 1.3, 'asphalt_04': 1.15, 'Concrete034': 1.2}
 for i, name in enumerate(PHOTOS):
     a = photo(name); m = a.mean((0, 1)); r = a / m
     if name == 'Marble012':  # slabs, not one endless sheet

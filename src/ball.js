@@ -2,6 +2,7 @@
 // however much you have rolled up. When the buffer is full the oldest things are overwritten:
 // by then the ball has grown over them.
 import * as THREE from 'three';
+import { finish, WORLD_NORMAL, nearOnly } from './light.js';
 
 const MAX = 300000; // vertices
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), n = new THREE.Vector3(), axis = new THREE.Vector3();
@@ -19,6 +20,8 @@ export class Ball {
     g.setDrawRange(0, 0);
     const stuck = new THREE.Mesh(g, mat); stuck.frustumCulled = false;
     this.core = new THREE.Mesh(coreGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.core.material.onBeforeCompile = (s) => finish(s, `vec3 wn = ${WORLD_NORMAL}; outgoingLight = lit(pow(diffuseColor.rgb, vec3(1.25)) * .72, wn, wn, vec2(.04, .8), 0.);`); // like a shiny beach ball
+    for (const m of [stuck, this.core]) { m.castShadow = true; nearOnly(m); }
     this.group.add(stuck, this.core);
     this.head = 0; this.used = 0; this.items = []; this.bumps = [];
   }
