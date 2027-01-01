@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { key, leafDepth } from './city.js';
 import { nearOnly } from './light.js';
+import { live, walks, STRIDE } from './crowd.js';
 
 const RATIO = 2.1, SMALLEST = .0095, CELL = 13, REACH = 62;
 const CAP = 420;
@@ -20,7 +21,7 @@ export class Items {
       (this.bands[i] ??= { i, size: SMALLEST * RATIO ** (i + .5), types: [], cells: new Map(), taken: new Map(), ci: 1e9, cj: 1e9 }).types.push(t);
       t.mesh = new THREE.InstancedMesh(t.geo, mat, CAP); t.mesh.frustumCulled = false; t.mesh.count = 0; t.mesh.matrixAutoUpdate = false;
       t.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(t.mesh);
-      t.data = asData(t); nearOnly(t.mesh);
+      if (!t.data) { t.data = asData(t); walks(t, CAP); } nearOnly(t.mesh); if (t.legs) t.mesh.customDepthMaterial = strideDepth;
     }
     this.bands = this.bands.filter(Boolean);
     this.shopGrid = new Map();
@@ -99,10 +100,10 @@ export class Items {
 
   each(fn) { for (const b of this.bands) for (const c of b.cells.values()) for (const o of c.items) if (o.alive) fn(o); }
 
-  step(dt) { // let the living ones wander in small circles
+  step(dt, ball, pace, say) { // the living ones wander, stare and run
     this.time += dt;
     for (const b of this.bands) { if (!b.types.some((t) => t.mv)) continue; for (const c of b.cells.values()) for (const o of c.items) if (o.alive && o.t.mv) {
-      const R = o.t.size * 2.2, a = o.ph + this.time * o.t.mv / R; o.px = o.x + Math.cos(a) * R; o.pz = o.z + Math.sin(a) * R; o.a = -a - Math.PI / 2; this.sit(o);
+      live(o, dt, this.time, ball, pace, this.city, say); this.sit(o); const f = o.lean, k = o.rock; o.sx += -o.hx * f + o.hz * k; o.sz += -o.hz * f - o.hx * k;
     } }
   }
 
@@ -120,11 +121,11 @@ export class Items {
         if (l > t.r * 3 + 1 && vx * dir.x + vz * dir.z < cosHalf * l) continue;
         const far = Math.hypot(o.px - x, o.pz - z) / R; if (far > 1) continue;
         const s = far > .85 ? (1 - far) / .15 : 1;
-        const hop = t.mv ? Math.abs(Math.sin(this.time * 7 + o.ph)) * t.h * .06 : 0;
-        write(m.instanceMatrix.array, m.count++ * 16, o.px, hop + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
+        if (t.legs) t.geo.attributes.gait.array[m.count] = (o.gait ?? 0) % 6.2832 + 10;
+        write(m.instanceMatrix.array, m.count++ * 16, o.px, (o.lift ?? 0) + o.y, o.pz, o.a, s, o.sx, o.sz); this.live++;
       }
     }
-    for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; m.castShadow = t.size > d * .1; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
+    for (const t of this.types) { const m = t.mesh; m.visible = m.count > 0; m.castShadow = t.size > d * .1; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; if (t.legs) { const g = t.geo.attributes.gait; g.clearUpdateRanges(); g.addUpdateRange(0, m.count); g.needsUpdate = true; } } }
     let n = 0; for (const k of this.trees) k.mesh.count = 0;
     for (const t of this.nearTrees) {
       if (n >= this.treeCap) break; const m = t.type.mesh; if (!t.alive || m.count >= 3000) continue;
@@ -136,6 +137,8 @@ export class Items {
     this.live += n;
   }
 }
+
+const strideDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); strideDepth.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + STRIDE.pars).replace('#include <begin_vertex>', '#include <begin_vertex>' + STRIDE.move); };
 
 function write(A, o, x, y, z, a, s, sx = 0, sz = 0) { // sx, sz: the slope it stands on
   const c = Math.cos(a) * s, n = Math.sin(a) * s;

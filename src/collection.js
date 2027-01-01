@@ -12,7 +12,8 @@ export function add(name, size, shape, place) {
   let c = have.get(name); if (!c) have.set(name, (c = { name, n: 0, size, shape, place, order: have.size }));
   c.n++; if (size > c.size) { c.size = size; if (place) c.shape = shape; }
 }
-export const count = () => have.size;
+export const count = () => have.size, found = have;
+export const picture = (renderer, material, c) => { let p = pics.get(c.name); if (!p) pics.set(c.name, (p = photograph(renderer, material, c))); return p; };
 
 const geometry = (s) => {
   if (s.isBufferGeometry) return s; const g = new THREE.BufferGeometry();
@@ -26,7 +27,7 @@ function photograph(renderer, material, { shape }) {
   for (let y = 0; y < N; y++) for (let i = 0; i < N; i++) { const p = ((N - 1 - y) * N + i) * 4, q = (y * N + i) * 4, k = bytes[p + 3] / 255 || 1; for (let j = 0; j < 3; j++) im.data[q + j] = bright[Math.min(255, bytes[p + j] / k) | 0]; im.data[q + 3] = bytes[p + 3]; }
   x.putImageData(im, 0, 0); if (g !== shape) g.dispose(); return c;
 }
-export function tick(renderer, material) { const t = performance.now(); while (queue.length && performance.now() - t < 9) { const { c, box } = queue.shift(); if (!box.isConnected) continue; let p = pics.get(c.name); if (!p) pics.set(c.name, (p = photograph(renderer, material, c))); box.replaceChildren(p); } }
+export function tick(renderer, material) { const t = performance.now(); while (queue.length && performance.now() - t < 9) { const { c, box } = queue.shift(); if (!box.isConnected) continue; box.replaceChildren(picture(renderer, material, c)); } }
 
 function card(c, missing) {
   const el = document.createElement('li'), box = document.createElement('div'), name = document.createElement('b'), size = document.createElement('small'); el.className = missing ? 'missing' : c.place ? 'place' : ''; el.style.setProperty('--tilt', `${((drawn * 37) % 7 - 3) * .7}deg`); el.style.setProperty('--wait', `${Math.min(drawn++, 24) * 22}ms`);

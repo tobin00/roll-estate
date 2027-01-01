@@ -72,3 +72,16 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .touch #fps { right: auto; left: calc(12px + env(safe-area-inset-left)); bottom: 104px; text-align: left; }
 @media (max-width: 640px) { #sign { padding-top: 200px; } }
 @media (max-height: 560px) { #won .sign { padding: 16px 30px 20px; } #won h2 { font-size: 2.3rem; margin: 6px 0 8px; } #won h2 br { display: none; } #won .sign p { font-size: .9rem; } #won button { margin-top: 10px; padding: 9px 20px 10px; } #won { padding-bottom: 40px; } }
+
+#talk { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#talk span { position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 9px)); transform-origin: 0 100%; background: #fff; border-radius: 12px; padding: 5px 13px 6px; font-size: .95rem; white-space: nowrap; filter: drop-shadow(0 1px 0 #1f2a4455); }
+#talk span::after { content: ''; position: absolute; left: 50%; top: calc(100% - 1px); margin-left: -7px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
+#talk .on { animation: speak .16s cubic-bezier(.3, 1.6, .5, 1); } @keyframes speak { from { scale: .5; opacity: 0; } }
+#won #brag { background: var(--sun); margin-top: 10px; } #bag .two { display: flex; gap: 8px; } #bag #brag2 { background: #ffffff2b; color: var(--paper); }
+#card { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 28px; padding: max(18px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom)); background: #1f2a44; color: var(--paper); }
+#cardpic { max-height: 100%; max-width: 100%; min-height: 0; aspect-ratio: 4 / 5; border-radius: 10px; -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; touch-action: auto; animation: deal .35s backwards cubic-bezier(.2, 1.4, .5, 1); }
+#card > div { display: grid; gap: 10px; width: 220px; flex: none; } #card p { margin: 0 0 4px; } #card button { background: var(--sun); border-radius: 6px; padding: 12px 18px 13px; } #card #cardshut { background: none; color: var(--paper); }
+@media (max-aspect-ratio: 1/1) { #card { flex-direction: column; gap: 12px; } #card > div { width: min(100%, 420px); grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } #card p { grid-column: 1 / -1; text-align: center; font-size: .88rem; } #card button { padding: 10px 8px 11px; font-size: 1rem; } #cardpic { max-height: calc(100% - 150px); } }
+@media (max-width: 640px) { #bag header { grid-template-columns: 1fr; } #bag .two button { flex: 1; font-size: .98rem; padding: 9px 8px 10px; } }
+@media (prefers-reduced-motion: reduce) { #talk .on, #cardpic { animation: none; } }
+@media (max-height: 560px) { #won .sign { width: min(560px, 100%); } .does { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } #won .does button, #won #again { margin: 0; font-size: 1rem; } }

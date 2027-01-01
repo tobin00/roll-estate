@@ -8,6 +8,8 @@ import { makeProps, makeTrees } from './props.js';
 import { Items, turned } from './items.js';
 import * as audio from './audio.js';
 import * as light from './light.js';
+import * as crowd from './crowd.js';
+import * as card from './card.js';
 
 // ---------- Rules ----------
 const START_D = .1;
@@ -36,7 +38,9 @@ const fit = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, 
 addEventListener('resize', fit); fit();
 
 let city, ball, items, state = 'title', yaw = 0, camPitch = .4, camDist = 1, clock = 0, goal = 0, dashT = 0, dashWait = 0, bumpWait = 0, count = 0, bot = params.has('bot');
-const flying = [], shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#28324d', transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6000 }));
+// A round smudge, dark in the middle, where the ball meets the ground.
+function soft() { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#ffff'); g.addColorStop(.35, '#fffb'); g.addColorStop(.7, '#fff4'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
+const flying = [], shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft(), color: '#141a2c', transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6000 }));
 const say = (n) => (n < 1 ? `${(n * 100).toFixed(n < .2 ? 1 : 0)} cm` : `${n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0)} m`);
 
 // ---------- Input ----------
@@ -45,6 +49,7 @@ const KEY = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l'
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') { if (state === 'play') { e.preventDefault(); dash(); } }
   else if (e.code === 'KeyT') { if (state === 'play') tow(); }
+  else if (!$('card').hidden) { if (e.code === 'Escape') card.hide(); }
   else if (e.code === 'KeyC' || (e.code === 'Escape' && state === 'bag')) { if (state === 'play' || state === 'pause' || state === 'bag') collection(); }
   else if (e.code === 'Escape' || e.code === 'KeyP') pause();
   else if (KEY[e.code]) { keys.add(KEY[e.code]); if (state === 'play') e.preventDefault(); }
@@ -74,13 +79,14 @@ function input() {
 function dash() { if (dashWait > 0 || state !== 'play') return; dashT = .45; dashWait = 1.8; audio.whoosh(); }
 
 // ---------- Taking things ----------
+const talk = crowd.bubbles($('talk')), speak = (o, text) => { if (o.t.size > ball.d * .1 && Math.hypot(o.px - camera.position.x, o.pz - camera.position.z) < ball.d * 7 + o.t.size * 9 && (o.px - camera.position.x) * flat.x + (o.pz - camera.position.z) * flat.z > 0) talk.say(o, text); };
 const at = new THREE.Vector3(), half = new THREE.Vector3();
 const canTake = (size) => size < ball.d * BITE;
 let gotT = 0, biggest = START_D, idle = 0;
 function got(name, size, shape, place) { count++; bag.add(name, size, shape, place); idle = 0; biggest = Math.max(biggest, ball.d); const el = $('got'); el.textContent = name; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); gotT = 1.6; }
 function takeItem(o) {
   const t = o.t; items.take(o); at.set(o.px, o.y + t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
-  ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name, Math.max(t.r * 2, t.h), t.geo); audio.pop(Math.min(1, t.size / ball.d));
+  ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name, Math.max(t.r * 2, t.h), t.geo); audio.pop(Math.min(1, t.size / ball.d)); if (crowd.person(t) && Math.random() < .4) talk.say(o, crowd.caught(), (p) => p.copy(ball.pos).setY(ball.pos.y + ball.d * .58));
 }
 const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree', palm: 'Palm Tree', cypress: 'Cypress' };
 function takeTree(t) {
@@ -153,7 +159,7 @@ function walls(x0, z0) {
     let deep = 0, nx = 0, nz = 0; ball.over = 0;
     city.near(p.x, p.z, r, (b) => {
       const tall = above(b), m = tall > .01 ? reach(r, tall) : canTake(b.size) ? r * .5 : 0; if (p.x < b.x0 - m || p.x > b.x1 + m || p.z < b.z0 - m || p.z > b.z1 + m) return;
-      const w = nearestWall(b, p.x, p.z); if (w.d >= m) return;
+      const w = nearestWall(b.deck && canTake(b.size) ? b.deck : b, p.x, p.z); if (w.d >= m) return;
       if (canTake(b.size)) { takeBuilding(b); r = ball.d / 2; }
       else if (tall < r * .55) ball.over = Math.max(ball.over, tall * Math.min(1, (m - w.d) / m)); // low enough to roll across the roof
       else if (m - w.d > deep) { deep = m - w.d; nx = w.nx; nz = w.nz; }
@@ -196,7 +202,7 @@ function view(dt, snap) {
   aim.set(ball.pos.x, ball.base + d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
   camera.position.copy(eye); see.value.set(ball.pos.x, ball.pos.y, ball.pos.z, d / 2); camera.lookAt(aim);
   const far = Math.min(city.plan.far, Math.max(420, d * 75)); camera.near = Math.max(.008, d * .12); camera.far = far; scene.fog.near = far * .12; scene.fog.far = far * .97; camera.updateProjectionMatrix();
-  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, ball.base, ball.pos.z); if (city.hills) { city.hills.slope(ball.pos.x, ball.pos.z, d * .5, hill); shadow.quaternion.setFromUnitVectors(UP, leanTo.set(-hill.x, 1, -hill.y).normalize()); } detail(d); shadow.scale.setScalar(d * (light.quality.level ? .3 : .52));
+  flat.set(-bx, 0, -bz); shadow.position.set(ball.pos.x, ball.base, ball.pos.z); if (city.hills) { city.hills.slope(ball.pos.x, ball.pos.z, d * .5, hill); shadow.quaternion.setFromUnitVectors(UP, leanTo.set(-hill.x, 1, -hill.y).normalize()); } detail(d); shadow.scale.setScalar(d * (light.quality.level ? .5 : .62));
 }
 
 // ---------- Signs ----------
@@ -229,8 +235,9 @@ function where(dt) {
 }
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+let wonAt = 0;
 function win() {
-  state = 'won'; $('wonhead').innerHTML = `You rolled <br>${city.plan.short}`; $('wontop').textContent = `All ${NUM[city.landmarks.length]} landmarks, rolled up`; $('sign').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
+  wonAt = clock;  state = 'won'; $('wonhead').innerHTML = `You rolled <br>${city.plan.short}`; $('wontop').textContent = `All ${NUM[city.landmarks.length]} landmarks, rolled up`; $('sign').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
   $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.`;
 }
 $('again').onclick = () => location.reload();
@@ -259,7 +266,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - prev) / 1000; prev = now; if (!city) return; const dt = Math.min(.05, raw || .016), t0 = performance.now();
   if (state === 'play') {
-    clock += dt; items.step(dt); step(dt, bot && !params.has('still') ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
+    clock += dt; items.step(dt, ball, top(ball.d), speak); step(dt, bot && !params.has('still') ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
     const v = city.plan.view, c = city.landmarks[v.mark], a = now * .00004 + 2.1; camera.position.set(c.cx + Math.cos(a) * v.away, c.y + v.up, c.cz + Math.sin(a) * v.away); aim.set(c.cx, c.y + v.look, c.cz); camera.lookAt(aim); detail(40);
@@ -271,8 +278,8 @@ function frame(now) {
     const title = state === 'title', mark = city.landmarks[city.plan.view.mark], X = title ? mark.cx : ball.pos.x, Y = title ? mark.y : ball.base, Z = title ? mark.cz : ball.pos.z, d = title ? 30 : ball.d;
     const size = title ? 1100 : Math.min(1400, Math.max(110, d * 26)), wide = light.wideDue(X, Z, size); items.d = d;
     items.draw(X, Z, camera.position, flat, camPitch > .8 && !title ? -1 : Math.cos(Math.min(1.5, hw * 1.2)), wide);
-    light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .35 : .3;
-    cpu += performance.now() - t0; renderer.render(scene, camera);
+    light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .6 : .7;
+    cpu += performance.now() - t0; renderer.render(scene, camera); talk.draw(state === 'play' ? dt : 9, camera, innerWidth, innerHeight);
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
@@ -293,6 +300,23 @@ function collection() {
   const first = (k) => items.trees.find((t) => t.kind === k).mesh.geometry;
   bag.open([...items.types.map((t) => ({ name: t.name, size: Math.max(t.r * 2, t.h), shape: t.geo })), ...['urban', 'oak', 'maple', 'cherry', ...(city.plan.garages ? ['palm', 'cypress'] : [])].map((k) => ({ name: TREE[k], size: 9, shape: tall(first(k)) }))], count); $('shut').focus();
 }
+// A portrait of the ball for the share card, taken from the side with the best light and the clearest view.
+function portrait() {
+  const { w, h } = card.photo, d = ball.d, far = d * 2.5, was = { near: camera.near, far: camera.far, fog: [scene.fog.near, scene.fog.far] }; let best = 1e9, turn = 0, up = .3;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); let need = .24;
+    for (let k = 1; k <= 8; k++) { const s = far * k / 8, X = ball.pos.x + x * s, Z = ball.pos.z + z * s, b = city.buildingAt(X, Z, d * .05); need = Math.max(need, Math.atan2(Math.max(b ? above(b) : 0, city.ground?.(X, Z) - ball.base || 0) - d * .3, s)); }
+    const sunny = (x * light.SUN.x + z * light.SUN.z) / Math.hypot(light.SUN.x, light.SUN.z), cost = need * 2.2 - sunny * .45 - (Math.abs(sunny) < .9 ? .1 : 0); if (cost < best) { best = cost; turn = a; up = Math.min(.95, need + .05); } }
+  aim.set(ball.pos.x, ball.base + d * .6, ball.pos.z); camera.position.set(Math.sin(turn) * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)).multiplyScalar(far).add(aim); camera.aspect = w / h; camera.fov = 40; camera.near = d * .12; camera.far = city.plan.far; scene.fog.near = Math.max(300, d * 9); scene.fog.far = city.plan.far * .97; camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.getWorldDirection(flat).setY(0).normalize();
+  renderer.setPixelRatio(1); renderer.setSize(w, h, false); ball.draw(); const size = Math.min(1400, Math.max(110, d * 26)); items.d = d; light.redraw(); items.draw(ball.pos.x, ball.pos.z, camera.position, flat, .5, true); light.shine(camera, ball.pos.x, ball.base, ball.pos.z, d * 8 + .5, size, true, 0); detail(d * 2); renderer.render(scene, camera);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(canvas, 0, 0); // at once, before the browser clears it
+  [scene.fog.near, scene.fog.far] = was.fog; camera.near = was.near; camera.far = was.far; fit(); light.redraw(); return c;
+}
+async function brag() {
+  const n = owned(), all = city.landmarks.length, done = n === all, picture = portrait(); light.studio(true); const finds = card.oddest(bag.found).map((c) => ({ name: c.name, n: c.n, pic: bag.picture(renderer, looksLike, c) })); light.studio(false); if (state === 'won') view(0, true);
+  const facts = [`${say(ball.d)} wide`, `${count.toLocaleString()} things`, done ? mmss(wonAt) : `${n} of ${all} landmarks`];
+  card.show(await card.draw({ picture, head: done ? 'I rolled up all of' : 'I\'m rolling up', name: city.plan.name, facts, finds }), city.plan.short.toLowerCase().replace(/\W+/g, '-'), done ? `I rolled up ${city.plan.short} in ${mmss(wonAt)}.` : `I'm rolling up ${city.plan.short}.`);
+}
+$('brag').onclick = brag; $('brag2').onclick = brag; $('cardshut').onclick = card.hide;
 const talls = new Map(), tall = (g) => { if (!talls.has(g)) talls.set(g, g.clone()); return talls.get(g); };
 $('open').onclick = collection; $('shut').onclick = collection; $('see').onclick = collection;
 
@@ -345,6 +369,6 @@ $('play').onclick = () => { audio.start(); pickCity(); };
       const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++; if ((wedged(ball.pos.x, ball.pos.z) > d * .06 || !free) && params.has('why')) (out.why ??= []).push([b.id, b.name, Math.round(ball.pos.x), Math.round(ball.pos.z), +wedged(ball.pos.x, ball.pos.z).toFixed(2), +above(b).toFixed(1)]);
     } return out;
   };
-  if (params.has('bot')) window.city = city, window.ballRef = ball, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
+  if (params.has('bot')) window.city = city, window.ballRef = ball, window.itemsRef = items, window.sim = (sec) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30, ball, top(ball.d)); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
 })().catch((e) => { console.error(e); $('play').textContent = 'The city didn’t load. Refresh to try again'; });
 requestAnimationFrame(frame);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { feel } from './props.js';
 import { makeHills } from './hills.js';
 import { finish, WORLD_NORMAL } from './light.js';
+import { STRIDE } from './crowd.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
@@ -119,6 +120,7 @@ export function cityMaterial(cut, leafy) {
     // The colour's fourth number says what a building is made of: 10 times its place in KINDS in tools/bake-looks.py.
     s.uniforms.see = see; s.uniforms.atlas = atlas; s.uniforms.leaves = leaves; s.uniforms.photos = photos; s.uniforms.garages = garages;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wall; varying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = wall; vClear = 1.;${leafy ? CLEAR : ''} ${cut ? 'vQ = (modelMatrix * vec4(position, 1.)).xyz;' : 'vQ = vec3(0.);'}`);
+    if (!cut && !leafy) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + STRIDE.pars).replace('#include <begin_vertex>', '#include <begin_vertex>' + STRIDE.move);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying vec3 vQ; varying float vClear; uniform vec4 see; uniform sampler2D atlas; uniform sampler2D leaves; uniform sampler2DArray photos; uniform float garages;\nconst float SIZE[12] = float[12](2., 2.6, 2.6, 3.2, 2.6, 4., 5., 4., 4.5, 4., 4., 5.);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vW.x < -3.5) normal = normalize(vNormal);')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -144,7 +146,7 @@ export function cityMaterial(cut, leafy) {
           float frame = smoothstep(half_.x + .035 + px, half_.x + .035 - px, f.x) * smoothstep(half_.y + .03 + px, half_.y + .03 - px, f.y) - win;
           float lintel = glass ? 0. : smoothstep(half_.x + .1 + px, half_.x + .1 - px, f.x) * smoothstep(.035 + px, .035 - px, abs(f.y - half_.y - .055));
           float bars = glass ? 0. : max(smoothstep(.012 + px, .012 - px, abs(g.y - .02)), smoothstep(.01 + px, .01 - px, f.x)) * smoothstep(.1, .02, px);
-          float luck = fract(sin(dot(id, vec2(12.9, 78.2)) + dot(vColor.rgb, vec3(31., 57., 11.))) * 43758.5);
+          float luck = fract(sin(dot(id, vec2(12.9, 78.2)) + dot(floor(vColor.rgb * 255. + .5), vec3(.31, .57, .11))) * 43758.5);
           vec3 pane = mix(vec3(.05, .08, .13), vec3(.3, .42, .52), clamp(g.y + .4 + luck * .25, 0., 1.)); // a little sky in the glass
           if (!glass && luck > .72) pane = mix(pane, vec3(.75, .7, .6), step(.02, g.y) * .7); // some blinds are down
           if (front && vW.y < 2.75) { // the street side, at ground level: a front door, then a garage where the city has them
@@ -326,6 +328,12 @@ export async function loadCity(plan, onProgress) {
     g.setAttribute('wall', new THREE.BufferAttribute(ch.wall.slice(0, ch.n * 2), 2));
     g.setIndex(new THREE.BufferAttribute(ch.idx.slice(0, ch.m), 1));
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.castShadow = true; if (set === trims) { g.computeBoundingSphere(); m.trim = true; } group.add(m); set.set(k, m);
+  }
+
+  // A bridge only touches the ground at its towers, but it should come up from anywhere along the deck. So once it can be taken, this is its outline.
+  for (const b of list) if (b.mark && b.outlines.length > 2 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 900) {
+    const mid = b.outlines.map((o) => { let x = 0, z = 0; for (let i = 0; i < o.length; i += 2) { x += o[i]; z += o[i + 1]; } return [x * 2 / o.length, z * 2 / o.length]; }).sort((p, q) => p[1] - q[1] || p[0] - q[0]), A = mid[0], B = mid.at(-1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = -(B[1] - A[1]) / l * 14, nz = (B[0] - A[0]) / l * 14;
+    b.deck = { outlines: [[A[0] + nx, A[1] + nz, B[0] + nx, B[1] + nz, B[0] - nx, B[1] - nz, A[0] - nx, A[1] - nz]] };
   }
 
   // Lookups

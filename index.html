@@ -10,6 +10,7 @@
 </head>
 <body>
 <canvas id="view" aria-label="A ball rolling through a city"></canvas>
+<div id="talk" aria-hidden="true"></div>
 <div id="hud" hidden>
   <div id="size"><b id="dia">10 cm</b><span id="goal"></span><i><u id="bar"></u></i></div>
   <div id="where"><b></b><span></span></div>
@@ -27,12 +28,15 @@
     <p id="wontop"></p>
     <h2 id="wonhead"></h2>
     <p id="score"></p>
-    <button id="again">Play again</button><button id="see">See your collection</button><button id="on">Keep rolling</button>
+    <div class="does"><button id="again">Play again</button><button id="brag">Share your ball</button><button id="see">See your collection</button><button id="on">Keep rolling</button></div>
   </div>
 </section>
 <section id="bag" hidden aria-labelledby="baghead">
-  <header><h2 id="baghead">Your collection</h2><button id="shut">Roll on</button><p id="tally"></p><div id="sorts"><button value="n"></button><button value="size"></button></div></header>
+  <header><h2 id="baghead">Your collection</h2><div class="two"><button id="brag2">Share your ball</button><button id="shut">Roll on</button></div><p id="tally"></p><div id="sorts"><button value="n"></button><button value="size"></button></div></header>
   <div><ul id="found"></ul><h3 id="left"></h3><ul id="unfound"></ul></div>
+</section>
+<section id="card" hidden aria-label="Share your ball">
+  <img id="cardpic" alt=""><div><p id="cardnote" aria-live="polite"></p><button id="cardshare">Share</button><button id="cardcopy">Copy picture</button><button id="cardsave">Save picture</button><button id="cardshut">Done</button></div>
 </section>
 <section id="pick" hidden aria-labelledby="picking"><div><h2 id="picking"></h2><div id="choices"></div><button id="back">Back</button></div></section>
 <main id="title">
