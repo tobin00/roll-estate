@@ -12,6 +12,7 @@ import * as crowd from './crowd.js';
 import * as card from './card.js';
 import * as puff from './puff.js';
 import * as jobs from './jobs.js';
+import { flocks, sharpness } from './glow.js';
 
 // ---------- Rules ----------
 const START_D = .1;
@@ -33,10 +34,10 @@ renderer.setClearColor(SKY); renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(SKY, 100, 400);
 const camera = new THREE.PerspectiveCamera(52, 1, .01, 400);
-const sky = light.makeSky(noise()); scene.add(sky, puff.cloud, ...light.lamps);
+const birds = flocks(), sky = light.makeSky(noise()); scene.add(sky, birds.mesh, puff.cloud, ...light.lamps);
 
 // ---------- Resolution follows the frame rate ----------
-const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap;
+const cap = Math.min(devicePixelRatio || 1, 1.5); let ratio = cap; const kept = (() => { try { return JSON.parse(localStorage.getItem('roll-estate-speed')); } catch { return null; } })(); if (kept && !params.has('fixed')) { ratio = Math.min(cap, kept.ratio); light.quality.level = kept.level; } // what this device settled on last time
 const fit = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 66 : 52; camera.updateProjectionMatrix(); };
 addEventListener('resize', fit); fit();
 
@@ -283,14 +284,15 @@ function frame(now) {
     const title = state === 'title', mark = city.landmarks[city.plan.view.mark], X = title ? mark.cx : ball.pos.x, Y = title ? mark.y : ball.base, Z = title ? mark.cz : ball.pos.z, d = title ? 30 : ball.d;
     const size = title ? 1100 : Math.min(1400, Math.max(110, d * 26)), wide = light.wideDue(X, Z, size); items.d = d;
     items.draw(X, Z, camera.position, flat, camPitch > .8 && !title ? -1 : Math.cos(Math.min(1.5, hw * 1.2)), wide);
-    const late = title ? .78 : Math.min(1, Math.max(0, Math.log(d / .1) / Math.log(1800))) ** 1.35; day += (late - day) * (day < 0 ? 1 : 1 - Math.exp(-dt * .5)); light.setDay(params.has('day') ? +params.get('day') : day);
+    birds.follow(X, Y, Z, title ? 60 : d); sharpness(canvas.height / 2 / Math.tan(camera.fov * Math.PI / 360));
+    const late = title ? .76 : Math.min(1, Math.max(0, Math.log(d / .1) / Math.log(1800))) ** 1.2; day += (late - day) * (day < 0 ? 1 : 1 - Math.exp(-dt * .5)); light.setDay(params.has('day') ? +params.get('day') : day);
     light.shine(camera, X, Y, Z, title ? 320 : d * 8 + .5, size, wide, dt); shadow.material.opacity = light.quality.level ? .6 : .7;
     cpu += performance.now() - t0; puff.step(dt, canvas.height / 2 / Math.tan(camera.fov * Math.PI / 360)); renderer.render(scene, camera); talk.draw(state === 'play' ? dt : 9, camera, innerWidth, innerHeight);
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
     const fps = frames / acc; $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
-    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { if (light.quality.level === 2 && ratio < cap) light.quality.level = 1; else ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .7) light.quality.level = Math.max(0, light.quality.level - 1); if (ratio <= .9) items.treeCap = 2500; } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
+    if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { if (light.quality.level === 2 && ratio < cap) light.quality.level = 1; else ratio = Math.max(.7, ratio - .2); slow = 0; fit(); if (ratio <= .7) light.quality.level = Math.max(0, light.quality.level - 1); if (ratio <= .9) items.treeCap = 2500; try { localStorage.setItem('roll-estate-speed', JSON.stringify({ ratio, level: light.quality.level })); } catch { /* not kept here */ } } else if (slow <= -6 && ratio < cap && !fit.once) { ratio = Math.min(cap, ratio + .1); slow = 0; fit(); } }
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }
@@ -332,7 +334,7 @@ const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? para
 async function visit(key) { // put a city on screen, in place of the last one
   if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
   if (city) { scene.remove(city.group); city.group.traverse((m) => m.geometry?.dispose()); items.dispose(); }
-  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; lastReady = -1; here = ''; light.redraw();
+  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; light.U.ridge.value = c.hills ? 1 : .35; lastReady = -1; here = ''; light.redraw();
   $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
 }
 function choices(title, list, back) { // list: [name, note, what to do]

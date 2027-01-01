@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 
 export const SUN = new THREE.Vector3(-.62, .56, .46).normalize(); // mid-afternoon: low enough for long shadows
-const col = (r, g, b) => ({ value: new THREE.Vector3(r, g, b) }), U = {
+const col = (r, g, b) => ({ value: new THREE.Vector3(r, g, b) });
+export const U = {
   sunDir: { value: SUN }, sunCol: col(2.55, 2.05, 1.46), ambHigh: col(.4, .54, .78), ambLow: col(.31, .27, .24), skyHigh: col(.09, .25, .6), skyLow: col(.46, .63, .82),
   nearMap: { value: null }, farMap: { value: null }, nearM: { value: new THREE.Matrix4() }, farM: { value: new THREE.Matrix4() },
   shade: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, y: near and far shadows on or off. z, w: how far to step off a surface before asking if it is in shadow
-  time: { value: 0 }, dusk: { value: 0 }, uNoise: { value: null },
+  time: { value: 0 }, dusk: { value: 0 }, ridge: { value: 1 }, uNoise: { value: null },
 };
 // vRay runs from the eye to the surface, in world directions. Working from the eye keeps the sums exact when the ball is tiny and far from the map's middle.
 const PARS = `
@@ -16,9 +17,9 @@ vec3 skyAt(vec3 d) { float h = max(d.y, 0.), s = max(dot(d, sunDir), 0.); vec3 l
 float dark(highp sampler2DShadow m, vec3 c, float texel) { c.z -= texel * .05; vec2 o = vec2(texel * .9, texel * .4);
   return (texture(m, c) + texture(m, c + vec3(o.x, o.y, 0.)) + texture(m, c + vec3(-o.y, o.x, 0.)) + texture(m, c + vec3(-o.x, -o.y, 0.)) + texture(m, c + vec3(o.y, -o.x, 0.))) * .2; }
 float sunlit(vec3 n) { // 1 in the sun, 0 in shadow: a sharp map round the ball, and a wide one past that
-  float s = 1., inside = 0.;
-  if (shade.y > 0.) { vec3 c = (farM * vec4(vRay + n * shade.w, 1.)).xyz; vec2 e = abs(c.xy - .5); float k = smoothstep(.5, .44, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = mix(1., dark(farMap, c, 1. / float(textureSize(farMap, 0).x)), k); }
-  if (shade.x > 0.) { vec3 c = (nearM * vec4(vRay + n * shade.z, 1.)).xyz; vec2 e = abs(c.xy - .5); float k = smoothstep(.5, .42, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = min(s, mix(1., dark(nearMap, c, 1. / float(textureSize(nearMap, 0).x)), k)); }
+  float s = 1., k = 0.; // whatever could shade a spot near the ball is in the sharp map too, so there the wide one need not be asked
+  if (shade.x > 0.) { vec3 c = (nearM * vec4(vRay + n * shade.z, 1.)).xyz; vec2 e = abs(c.xy - .5); k = smoothstep(.5, .42, max(e.x, e.y)); if (k > 0. && c.z < 1.) s = mix(1., dark(nearMap, c, 1. / float(textureSize(nearMap, 0).x)), k); }
+  if (shade.y > 0. && k < 1.) { vec3 c = (farM * vec4(vRay + n * shade.w, 1.)).xyz; vec2 e = abs(c.xy - .5); float f = smoothstep(.5, .44, max(e.x, e.y)) * (1. - k); if (f > 0. && c.z < 1.) s = min(s, mix(1., dark(farMap, c, 1. / float(textureSize(farMap, 0).x)), f)); }
   vec2 g = (cameraPosition.xz + vRay.xz) * .00085 + vec2(time * .0011, time * .0006); return s * mix(1., smoothstep(.62, .46, texture2D(uNoise, g).r * .6 + texture2D(uNoise, g * 2.3).g * .4), .42); // clouds pass over
 }
 vec3 relief(vec3 n, float h) { // tilt a surface by a height, in metres, without needing a second picture
@@ -51,10 +52,12 @@ export function makeSky(noise) {
   U.uNoise.value = noise;
   const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vRay; void main() { vRay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 10., 1.); gl_Position = p.xyww; gl_Position.z *= .999999; }',
-    fragmentShader: `${PARS}
+    fragmentShader: `uniform float ridge; ${PARS}
       float puff(vec2 p) { return texture2D(uNoise, p).r * .5 + texture2D(uNoise, p * 2.03 + .1).g * .27 + texture2D(uNoise, p * 4.1 + .3).b * .15 + texture2D(uNoise, p * 8.3 + .7).a * .08; }
       void main() { vec3 d = normalize(vRay); vec3 c = skyAt(vec3(d.x, max(d.y, .015), d.z));
         if (d.y > .01) { vec2 p = d.xz / (d.y + .16) * .016 + time * .00006; float n = puff(p), k = smoothstep(.49, .62, n) * smoothstep(.01, .16, d.y), lit = clamp((n - puff(p + sunDir.xz * .004)) * 5. + .72, 0., 1.); c = mix(c, mix(mix(vec3(.5, .58, .7), vec3(.5, .36, .46), dusk), mix(vec3(1.3, 1.2, 1.08), vec3(1.7, .95, .55), dusk), lit), k * .88); }
+        float round = atan(d.z, d.x) * .159155; // hills along the horizon: two ridges, the further one paler
+        for (int i = 1; i >= 0; i--) { float f = float(i), h = texture2D(uNoise, vec2(round * .08 + f * .37, .21 + f * .3)).r * .7 + texture2D(uNoise, vec2(round * .25 + f * .1, .63)).g * .25 + texture2D(uNoise, vec2(round * 1.1, .17)).b * .05; h = (max(0., h - .3) * (.05 + .05 * f) + .003) * ridge; c = mix(c, mix(skyAt(vec3(d.x, .02, d.z)) * vec3(.62, .68, .8), skyAt(vec3(d.x, .02, d.z)), .25 + .4 * f), smoothstep(h + .0012, h - .0012, d.y) * smoothstep(-.05, 0., d.y)); }
         c += sunCol * (smoothstep(.9994, .9998, dot(d, sunDir)) * 4. + pow(max(dot(d, sunDir), 0.), 900.) * .6);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -67,8 +70,8 @@ export function makeSky(noise) {
 const DAY = [ // how far through, height and bearing of the sun in degrees, then the colours above, in order
   [0, 52, 150, [2.55, 2.2, 1.7], [.4, .55, .8], [.32, .29, .25], [.08, .25, .62], [.44, .63, .84], 0],
   [.5, 36, 143, [2.6, 2.05, 1.42], [.4, .53, .77], [.32, .28, .24], [.09, .25, .59], [.48, .63, .8], 0],
-  [.8, 21, 133, [2.9, 1.8, .95], [.38, .46, .68], [.33, .26, .22], [.1, .23, .54], [.66, .6, .6], .45],
-  [1, 12, 126, [3, 1.42, .55], [.36, .38, .6], [.34, .23, .2], [.11, .2, .47], [1.02, .56, .34], 1],
+  [.8, 21, 133, [3.4, 2.15, 1.15], [.43, .51, .73], [.38, .3, .25], [.1, .23, .54], [.66, .6, .6], .45],
+  [1, 13, 126, [3.7, 1.85, .78], [.42, .44, .68], [.4, .28, .23], [.11, .2, .47], [1.02, .56, .34], 1],
 ];
 let hour = -1; const across = new THREE.Vector3(), mixed = (a, b, t) => a + (b - a) * t;
 export function setDay(k) {

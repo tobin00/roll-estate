@@ -4,6 +4,7 @@ import { feel } from './props.js';
 import { makeHills } from './hills.js';
 import { finish, WORLD_NORMAL } from './light.js';
 import { STRIDE } from './crowd.js';
+import { nightLife } from './glow.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
@@ -187,7 +188,7 @@ export function cityMaterial(cut, leafy) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .75, .68), max(lintel * (stone ? .25 : .7), glass ? 0. : frame * .85) * near);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, vec3(.8), bars * .8 * win), mix(half_.x * half_.y * 2.6, win, near) * .94);
           if (g.y < 1.) diffuseColor.rgb *= 1. - .28 * smoothstep(.06, 0., g.y - half_.y + .05) * step(half_.y - .05, g.y) * win * near; // shade under the lintel
-          diffuseColor.rgb *= .72 + .28 * smoothstep(0., 2.5, vW.y); home = (glass ? step(.62, luck) : step(.7, fract(luck * 5.7))) * win * (.5 + .7 * fract(luck * 11.)); home = mix(half_.x * half_.y * .9, home, smoothstep(1.3, .4, px)); pane_ = win * near * (front && vW.y < 2.75 && g.y > 1. ? 0. : 1.);
+          diffuseColor.rgb *= .72 + .28 * smoothstep(0., 2.5, vW.y); home = (glass ? step(.78, luck) : step(.7, fract(luck * 5.7))) * win * (.5 + .7 * fract(luck * 11.)); home = mix(half_.x * half_.y * .9, home, smoothstep(1.3, .4, px)); pane_ = win * near * (front && vW.y < 2.75 && g.y > 1. ? 0. : 1.);
         }
         #endif`);
     finish(s, `vec3 wn = ${WORLD_NORMAL}, flatN = wn; vec2 gloss = vec2(0.); float leafLight = 0.;
@@ -199,7 +200,7 @@ export function cityMaterial(cut, leafy) {
       ${leafy ? 'if (vW.x < -3.5 && vW.x > -9.) { leafLight = .8; flatN = sunDir * 2.; }' : ''}
       outgoingLight = lit(diffuseColor.rgb, wn, flatN, gloss, leafLight);
       #ifdef USE_COLOR_ALPHA
-      outgoingLight = mix(outgoingLight, vec3(1.7, .74, .2), home * smoothstep(.3, 1., dusk) * .8); // lights come on at home
+      outgoingLight = mix(outgoingLight, vec3(1.7, .74, .2), home * smoothstep(.3, 1., dusk) * .7); // lights come on at home
       #endif`);
   };
   m.customProgramCacheKey = () => 'city' + !!cut + !!leafy;
@@ -397,6 +398,8 @@ export async function loadCity(plan, onProgress) {
     const h = tall * (basin ? .85 : .78), t = { x, z, y: ground(x, z), h, i: trees.length, kind, pink: kind ? kind === 'c' : basin || i % 27 === 0, alive: true, size: feel(h * h * h * .12, h * .55, h), vol: h * h * h * .12 };
     trees.push(t); const k = key(Math.floor(x / 100), Math.floor(z / 100)), a = treeGrid.get(k); a ? a.push(t) : treeGrid.set(k, [t]);
   }
+
+  group.add(...nightLife(roads, ground, (x, z) => (inLake(x, z) && !inIsland(x, z)) || (!!hills && ground(x, z) < .7)));
 
   const shops = []; for (let i = 0; i < raw.shops.length; i += 3) shops.push({ x: raw.shops[i] / 10, z: raw.shops[i + 1] / 10, kind: raw.shopKinds[raw.shops[i + 2]] });
 
