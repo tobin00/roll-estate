@@ -15,7 +15,7 @@ function rng(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.
 export class Items {
   constructor(city, mat, leafy, types, trees) {
     this.city = city; this.group = new THREE.Group(); this.bands = []; this.time = 0; this.live = 0;
-    this.types = types.filter((t) => !t.only || t.only === city.plan.file); for (const t of this.types) t.name = t[city.plan.file]; const { hills } = city, sl = { x: 0, y: 0 };
+    this.types = types.filter((t) => !t.only || t.only.includes(city.plan.file)); for (const t of this.types) t.name = t.names?.[city.plan.file] ?? t.plain; const { hills } = city, sl = { x: 0, y: 0 };
     this.sit = hills ? (o) => { o.y = city.ground(o.px, o.pz); hills.slope(o.px, o.pz, o.t.r, sl); o.sx = sl.x; o.sz = sl.y; } : (o) => { o.y = o.sx = o.sz = 0; };
     for (const t of this.types) {
       const i = Math.floor(Math.log(t.size / SMALLEST) / Math.log(RATIO));

@@ -3,7 +3,7 @@
 //   share.php?c=sf&w=337&n=7880&t=581&m=6       the page
 //   share.php?...&pic=1                          its picture, drawn from the same numbers
 // Nothing is stored, and only numbers and a known city are ever used, so there is nothing here to misuse.
-const CITIES = ['dc' => ['Washington, DC', 5], 'sf' => ['San Francisco', 6]];
+const CITIES = ['dc' => ['Washington, DC', 5], 'sf' => ['San Francisco', 6], 'seattle' => ['Seattle', 6], 'newyork' => ['New York City', 6]];
 $c = isset(CITIES[$_GET['c'] ?? '']) ? $_GET['c'] : 'sf'; [$city, $all] = CITIES[$c];
 $num = fn($k, $max) => max(0, min($max, (int) ($_GET[$k] ?? 0)));
 $w = $num('w', 2000); $n = $num('n', 99999); $t = $num('t', 359999); $m = $num('m', $all); $won = $m === $all && $t > 0;

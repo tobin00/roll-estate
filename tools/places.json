@@ -1,0 +1,19 @@
+{
+  "seattle": {
+    "place": "us/seattle", "start": [47.6097, -122.3422], "box": [-3300, 3300, -2700, 4200],
+    "landmarks": [["w868099742", "Amazon Spheres"], ["great-wheel", "Seattle Great Wheel"], ["w161587742", "Museum of Pop Culture"], ["w37056442", "Central Library"], ["w52781661", "Smith Tower"], ["w12903132", "Space Needle"]],
+    "drop": ["w429553385"], "evergreen": 0.4, "pitched": true,
+    "walls": { "tall": { "glass": 6, "concrete": 2, "brick": 1, "limestone": 1 }, "mid": { "brick": 5, "concrete": 3, "stucco": 2, "glass": 1 }, "house": { "siding": 7, "brick": 1.5, "stucco": 1.5 } },
+    "colors": { "glass": ["#8fa3ae", "#a9bcc8", "#7f949f", "#b9c9d2", "#96a8a8"], "brick": ["#9a5d4a", "#8c5040", "#a86c55", "#b3806a"], "siding": ["#dfe3e0", "#b9c4c4", "#8fa0a6", "#7c8f86", "#c9bfa8", "#a7b39a", "#d8cdb8", "#6f8290", "#b5836a", "#e8e4d8", "#94806c", "#a3b7c4"] },
+    "known": [["Columbia Center", "glass", "#3d4650"], ["Smith Tower", "limestone", "#e4ddcc"], ["Museum of Pop", "metal", "#b4767c"], ["Central Library", "glass", "#9fb4bd"], ["Space Needle", "painted", "#eceae2"], ["Spheres", "glass", "#cfe0e0"], ["King Street Station", "brick", "#a5644e"], ["Market", "brick", "#a06a54"], ["Church|Cathedral", "limestone", null], ["Lumen|T-Mobile", "metal", "#c9ced0"]],
+    "hoods": [[47.6097, -122.3425, "Pike Place Market"], [47.6205, -122.3493, "Seattle Center"], [47.6076, -122.3400, "The Waterfront"], [47.6050, -122.3470, "Elliott Bay"], [47.6200, -122.3650, "Elliott Bay"], [47.6400, -122.3330, "Lake Union"], [47.5952, -122.3316, "The Stadiums"], [47.6295, -122.3601, "Kerry Park"], [47.6301, -122.3153, "Volunteer Park"]]
+  },
+  "newyork": {
+    "place": "us/new-york", "start": [40.7580, -73.9855], "box": [-5400, 2900, -8000, 2500],
+    "landmarks": [["w264768896", "Flatiron Building"], ["w32965412", "Statue of Liberty"], ["brooklyn-bridge", "Brooklyn Bridge"], ["w42500770", "Chrysler Building", 128], ["w34633854", "Empire State Building", 150], ["w713565776", "One World Trade Center", 172]],
+    "walls": { "tall": { "glass": 4, "brick": 3, "limestone": 3, "concrete": 1 }, "mid": { "brick": 7, "limestone": 2, "sandstone": 2, "painted": 1, "concrete": 1 }, "house": { "brick": 5, "sandstone": 3.5, "painted": 1.5, "siding": 0.5 } },
+    "colors": { "brick": ["#8f4f3e", "#9a5a46", "#84483a", "#a5634c", "#b0886a", "#c2a27e", "#7a4438", "#a87858"], "sandstone": ["#7d5342", "#8a5f4c", "#6f4a3b", "#94705a"], "glass": ["#7d8a93", "#93a5b0", "#a9bcc8", "#6d7f8c", "#b4c3ca"], "limestone": ["#d3c8b4", "#c9bda6", "#ddd3c0", "#b7a88f"], "painted": ["#d9d2c4", "#b9a58e", "#e6e0d3", "#9d8f80"] },
+    "known": [["One World Trade", "glass", "#9fb6c6"], ["Empire State", "limestone", "#cfc7b6"], ["Chrysler", "limestone", "#d8d6d2"], ["Flatiron Building", "limestone", "#cdbfa6"], ["Statue of Liberty$", "metal", "#7fb09c"], ["Grand Central Terminal|Library|Museum|Court|Custom|City Hall", "limestone", "#d6ccb8"], ["Plaza Hotel|The Plaza", "limestone", "#e6dfd0"], ["Church|Cathedral", "limestone", null], ["Terminal|Pier", "metal", "#a7adaf"]],
+    "hoods": [[40.7580, -73.9855, "Times Square"], [40.7681, -73.9819, "Columbus Circle"], [40.7740, -73.9700, "Central Park"], [40.7061, -74.0087, "Wall Street"], [40.6892, -74.0445, "Liberty Island"], [40.6995, -74.0396, "Ellis Island"], [40.7030, -74.0170, "The Battery"], [40.6895, -74.0168, "Governors Island"], [40.7300, -74.0180, "Hudson River"], [40.7480, -74.0150, "Hudson River"], [40.7150, -73.9720, "East River"], [40.7380, -73.9680, "East River"], [40.6960, -74.0300, "New York Harbor"], [40.7308, -73.9973, "Washington Square"], [40.7359, -73.9911, "Union Square"]]
+  }
+}

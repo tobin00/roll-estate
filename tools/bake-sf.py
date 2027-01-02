@@ -1,6 +1,6 @@
 """Step 2 of San Francisco: real houses, what they are made of, and the landmarks.
 
-    node tools/sf-map.mjs .cache/opencities .cache/sf/map.json
+    node tools/map.mjs sf .cache/sf/map.json
     python3 tools/bake-sf.py .cache/sf            (needs shapely, numpy, pillow)
 
 OpenCities gives streets, parks, hills, towers and detailed landmarks. The city's own open data (public

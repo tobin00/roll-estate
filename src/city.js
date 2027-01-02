@@ -25,16 +25,17 @@ const areaOf = (p) => { let a = 0; for (let i = 0, j = p.length - 2; i < p.lengt
 // ---------- Ground: land, park, water, island, pier, pavement and street, in one material ----------
 
 const TONES = ['#8d9468', '#566b35', '#25505f', '#566b35', '#8f806a', '#a59d8f', '#686764', '#686764'];
+export const gap = { value: 8e-4 }; // how much nearer each layer of ground is drawn than the one below. tools/check-ground.cjs changes it
 function groundMaterial(land, kerb) { // kerb: how wide the pavement is
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { kerb: { value: kerb }, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; const float LAYER[8] = float[8](1., 2., 3., 4., 2., 4., 5., 6.);')
+    Object.assign(s.uniforms, { kerb: { value: kerb }, gap, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; uniform float gap; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; const float LAYER[8] = float[8](1., 2., 3., 4., 2., 4., 5., 6.);')
       .replace('#include <project_vertex>', `#include <project_vertex>
         bool web = tone.w < 0.; vec3 away = web ? vec3(position.x, position.y - cameraPosition.y, position.z) : position - cameraPosition; vP = web ? cameraPosition.xz + position.xz : position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x); vHalf = tone.w;
         // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen. The plain under everything is a touch further.
         // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
-        mvPosition = vec4(mat3(viewMatrix) * away * (web ? 1.004 : 1. - LAYER[int(vKind + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
+        mvPosition = vec4(mat3(viewMatrix) * away * (web ? 1.004 : 1. - LAYER[int(vKind + .5)] * gap), 1.); gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; uniform float kerb; uniform sampler2DArray photos; uniform vec3 tones[8];');
     finish(s, `
       int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vRay.x) + fwidth(vRay.z);
@@ -314,7 +315,7 @@ export async function loadCity(plan, onProgress) {
   onProgress?.(.4); await new Promise((r) => setTimeout(r));
   const sc = (a) => Array.from(a, (v) => v / 10);
   const group = new THREE.Group();
-  const marks = new Map(raw.landmarks.map((l) => [l.id, l.name]));
+  const marks = new Map(raw.landmarks.map((l) => [l.id, l.name])), sized = new Map(raw.landmarks.map((l) => [l.id, l.size]));
 
   // Ground
   const roads = raw.roads.map(([w, ...p]) => ({ w: w / 10, p: sc(p) }));
@@ -353,7 +354,7 @@ export async function loadCity(plan, onProgress) {
     const start = ch.m, tstart = trim.m, one = blocks[0], area = vol / Math.max(1, h), victorian = wall.kind === 7;
     const house = blocks.length === 1 && !r.name && h > 5 && h < 17.5 && area < 420, front = house ? streetSide(one.p, roadsIn) : -1;
     if (front >= 0) addTrim(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, plan.garages && (victorian || (wall.kind === 5 && vol % 3 < 1.2)));
-    const made = HAND[r.id]?.(ch, wall); if (made) { ({ h } = made); outlines.length = 0; outlines.push(...made.outlines); x0 = z0 = 1e9; x1 = z1 = -1e9; for (let i = start; i < ch.m; i++) { const v = ch.idx[i] * 3; x0 = Math.min(x0, ch.pos[v]); x1 = Math.max(x1, ch.pos[v]); z0 = Math.min(z0, ch.pos[v + 2]); z1 = Math.max(z1, ch.pos[v + 2]); } }
+    const spec = raw.bridges?.[r.id], made = spec ? HAND.bridge(ch, spec) : HAND[r.id]?.(ch, wall, r); if (made) { ({ h } = made); outlines.length = 0; outlines.push(...made.outlines); x0 = z0 = 1e9; x1 = z1 = -1e9; for (let i = start; i < ch.m; i++) { const v = ch.idx[i] * 3; x0 = Math.min(x0, ch.pos[v]); x1 = Math.max(x1, ch.pos[v]); z0 = Math.min(z0, ch.pos[v + 2]); z1 = Math.max(z1, ch.pos[v + 2]); } }
     for (const k of made ? [] : blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4), front);
     if (!mark && blocks.length && !one[2] && area > 130 && h > 6) { // things people put on flat roofs
       let s = Math.abs(Math.round(cx * 7 + cz * 13)) % 9973; const rnd = () => (s = (s * 7919 + 17) % 9973) / 9973, tall = blocks.reduce((a, k) => (k[1] > a[1] ? k : a)), [u0, v0, u1, v1] = bounds(tall.p), many = tall[2] ? 0 : Math.min(7, 1 + Math.floor((u1 - u0) * (v1 - v0) / 260));
@@ -363,10 +364,10 @@ export async function loadCity(plan, onProgress) {
     for (const [pos, ix, color] of made ? [] : r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(color ? -3 : 0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;
-      ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && !mark && r.id !== 'w766761337');
+      ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && (r.id === 'w34633854' || (!mark && r.id !== 'w766761337')));
     } }
     if (made) { cx = (x0 + x1) / 2; cz = (z0 + z1) / 2; ({ vol } = made); }
-    list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: made?.wrap ?? r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: made?.size ?? r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
+    list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: made?.wrap ?? r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: sized.get(r.id) ?? made?.size ?? r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
   }
   onProgress?.(.8); await new Promise((r) => setTimeout(r));
   const mat = cityMaterial(true);
@@ -381,7 +382,7 @@ export async function loadCity(plan, onProgress) {
   }
 
   // A bridge only touches the ground at its towers, but it should come up from anywhere along the deck. So once it can be taken, this is its outline.
-  for (const b of list) if (b.mark && b.outlines.length > 2 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 900) {
+  for (const b of list) if (b.wrap && b.outlines.length > 2 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 900) {
     const mid = b.outlines.map((o) => { let x = 0, z = 0; for (let i = 0; i < o.length; i += 2) { x += o[i]; z += o[i + 1]; } return [x * 2 / o.length, z * 2 / o.length]; }).sort((p, q) => p[1] - q[1] || p[0] - q[0]), A = mid[0], B = mid.at(-1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = -(B[1] - A[1]) / l * 14, nz = (B[0] - A[0]) / l * 14;
     b.deck = { outlines: [[A[0] + nx, A[1] + nz, B[0] + nx, B[1] + nz, B[0] - nx, B[1] - nz, A[0] - nx, A[1] - nz]] };
   }

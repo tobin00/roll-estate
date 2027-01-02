@@ -25,6 +25,7 @@ export class Ball {
     this.group.add(stuck, this.core);
     this.head = 0; this.used = 0; this.items = []; this.bumps = [];
   }
+  bare(d) { this.vol = d ** 3; this.vel.set(0, 0, 0); this.rot.identity(); this.lift = d / 2; this.over = this.base = 0; this.head = this.used = 0; this.items = []; this.bumps = []; this.geo.setDrawRange(0, 0); } // everything off, for a new game
   get d() { return Math.cbrt(this.vol); }
 
   // Bend something far too long, like a bridge, round the ball like a ribbon.

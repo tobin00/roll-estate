@@ -28,7 +28,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 #arrow svg { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); width: 30px; } #arrow span { color: var(--ink); background: var(--paper); padding: 1px 8px; border-radius: 4px; margin-top: 4px; }
 #buttons { left: max(16px, env(safe-area-inset-left)); top: calc(max(14px, env(safe-area-inset-top)) + 108px); display: flex; gap: 8px; }
 #buttons button { width: 44px; height: 44px; border-radius: 6px; background: color-mix(in srgb, var(--paper) 88%, transparent); }
-#buttons #tow, #buttons #open { width: auto; padding: 0 14px; } #tow.call { background: var(--sun) !important; box-shadow: 0 0 0 3px var(--ink); }
+#buttons #tow, #buttons #open, #buttons #pause { width: auto; padding: 0 14px; } #tow.call { background: var(--sun) !important; box-shadow: 0 0 0 3px var(--ink); }
 #buttons .off { opacity: .45; text-decoration: line-through; }
 #dash { right: calc(26px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 4px var(--ink); display: none; } #dash.wait { opacity: .45; }
 .touch #dash { display: block; }

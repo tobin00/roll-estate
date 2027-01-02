@@ -7,7 +7,11 @@ const SAY = { // what each kind shouts when the ball comes for it. sf: in San Fr
   staffer: ['I\'ll have to call you back!', 'Motion to adjourn!'], lobbyist: ['I object!', 'We can make a deal!'], courier: ['Signature required!', 'Do not bend!'], builder: ['Hard hat area!', 'That\'s not up to code!'], nurse: ['Code ball! Code ball!', 'Stat! Stat!'],
   crab: ['Snip snip!'], sparrow: ['Tweet!'], pigeon: ['Coo?!', 'Flap flap!'], rat: ['Squeak!'], squirrel: ['My acorns!'], cat: ['Hiss!', 'Mrrow!'], beagle: ['Woof!', 'Arf!'], shepherd: ['WOOF!', 'Grrr!'], mallard: ['Quack!'], goose: ['HONK!', 'HONK HONK!'], sealion: ['Arf arf arf!'], seagull: ['Squawk!'], robot: ['Recalculating.', 'Obstacle detected.'],
 };
-const SF = { staffer: ['We\'re pivoting!', 'This is a growth ball!'], lobbyist: ['I\'d like to invest!', 'What\'s the valuation?!'] };
+const LOCAL = {
+  sf: { staffer: ['We\'re pivoting!', 'This is a growth ball!'], lobbyist: ['I\'d like to invest!', 'What\'s the valuation?!'] },
+  seattle: { staffer: ['It works on my machine!', 'I have a stand-up in five!'], lobbyist: ['Let\'s circle back!', 'Is this on the roadmap?'], p3: ['Is it always this rainy?', 'Which way is the Needle?!'] },
+  newyork: { staffer: ['Sell! SELL!', 'I know a guy!'], lobbyist: ['You\'ll never roll in this town again!', 'I smell a musical!'], p1: ['Hey! I\'m walking here!', 'Forget about it!'], p2: ['That\'s rent controlled!', 'Every single day!'], p3: ['Is this the line for the show?', 'Get a photo! Run!'] },
+};
 const ANY = ['Run!', 'AAAH!', 'It\'s getting bigger!', 'Is that a sofa?!', 'Somebody call someone!'], SMALL = ['Ooh, a ball!', 'Aww, a tiny ball.', 'Is that yours?', 'Careful, little ball.'], CAUGHT = ['Wheee!', 'Put me down!', 'I can see my house!', 'This is my stop!', 'I\'m in a meeting!', 'Tell my cat!', 'Actually, this is nice.'];
 const WINGS = new Set(['sparrow', 'pigeon', 'seagull', 'mallard', 'goose']), any = (a) => a[Math.floor(Math.random() * a.length)];
 export const caught = () => any(CAUGHT);
@@ -19,7 +23,7 @@ export function live(o, dt, time, ball, pace, city, say) {
   if (!r) {
     const closing = (ball.vel.x * dx + ball.vel.z * dz) / L, big = ball.d > t.size * .45;
     if (big ? L < ball.d / 2 + t.size * 1.5 + Math.min(Math.max(0, closing) * .8, ball.d * 3) : !o.met && person(t) && L < t.size * 1.8 && ball.d > t.size * .07) {
-      o.run = { t: 0, h: Math.atan2(dz, dx), look: big ? 0 : 1.8 }; if (big) { if (say) say(o, Math.random() < .3 && person(t) ? any(ANY) : any((city.hills && SF[t.key]) || SAY[t.key] || ANY)); } else { o.met = true; if (say && Math.random() < .5) say(o, any(SMALL)); }
+      o.run = { t: 0, h: Math.atan2(dz, dx), look: big ? 0 : 1.8 }; if (big) { if (say) say(o, Math.random() < .3 && person(t) ? any(ANY) : any(LOCAL[city.plan.file]?.[t.key] || SAY[t.key] || ANY)); } else { o.met = true; if (say && Math.random() < .5) say(o, any(SMALL)); }
     } else { const a = o.ph + time * t.mv / R; o.px = o.x + Math.cos(a) * R; o.pz = o.z + Math.sin(a) * R; o.hx = -Math.sin(a); o.hz = Math.cos(a); }
   }
   if (o.run) {

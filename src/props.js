@@ -31,8 +31,10 @@ const ball = (c, r, p, s, d = 1) => part(new THREE.IcosahedronGeometry(r, d), c,
 // shop: the kinds of shop whose doorstep it piles up on. n: how often it turns up.
 const T = {
   penny: ['Lucky Penny', () => [cyl('#c9793f', .0095, .0095, .003, [0, .0015, 0], undefined, 10)]],
+  mailbox: ['Mailbox', () => [...[[.2, .2], [.2, -.2], [-.2, .2], [-.2, -.2]].map(([x, z]) => box('#1d3566', .07, .16, .07, [x, .08, z])), box('#27488c', .56, .74, .56, [0, .52, 0]), cyl('#27488c', .28, .28, .56, [0, .89, 0], [PI / 2, 0, 0], 24), cyl('#1d3566', .283, .283, .03, [0, .89, .27], [PI / 2, 0, 0], 24), cyl('#1d3566', .283, .283, .03, [0, .89, -.27], [PI / 2, 0, 0], 24), box('#1d3566', .575, .035, .575, [0, .165, 0]), box('#1d3566', .575, .03, .575, [0, .88, 0]), // a street box: round top, a flap to pull, a label and a door for the postman
+    box('#3a61b0', .03, .17, .44, [.262, .985, 0], [0, 0, .36]), box('#c9ced6', .05, .025, .24, [.315, .93, 0]), box('#f4f5f2', .012, .2, .3, [.281, .7, 0]), box('#27488c', .014, .03, .24, [.282, .75, 0]), box('#9aa4b5', .014, .014, .24, [.282, .7, 0]), box('#9aa4b5', .014, .014, .24, [.282, .665, 0]), box('#2f549f', .014, .3, .42, [.281, .38, 0]), box('#c9ced6', .03, .04, .04, [.285, .47, .16])]],
   pin: ['Campaign Button', () => [cyl('#3566c9', .028, .03, .006, [0, .003, 0], undefined, 14), cyl('#ffffff', .018, .018, .007, [0, .004, 0]), box('#e2443f', .034, .0085, .009, [0, .0045, 0])], { n: 1.5 }],
-  farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])], { sf: 'Clipper Card' }],
+  farecard: ['Metro Card', () => [box('#2c62b8', .085, .003, .054, [0, .002, 0]), box('#f6c33b', .085, .0034, .012, [0, .002, .01])], { names: { sf: 'Clipper Card', seattle: 'ORCA Card', newyork: 'MetroCard' } }],
   podium: ['Unattended Podium', () => [box('#7d4f2f', .6, 1.05, .45, [0, .53, 0]), box('#935f3a', .72, .08, .55, [0, 1.1, 0], [0, 0, 0]), cyl('#3566c9', .15, .15, .02, [0, .72, .235], [PI / 2, 0, 0], 12), cyl('#26262e', .01, .01, .25, [.08, 1.25, 0], undefined, 4), cyl('#26262e', .01, .01, .25, [-.08, 1.25, 0], undefined, 4)], { only: 'dc' }],
   yardsign: ['Yard Sign', () => [box('#ffffff', .07, 1.7, .07, [-.4, .85, 0]), box('#ffffff', .95, .07, .07, [0, 1.6, 0]), box('#e2443f', .72, .55, .04, [.07, 1.22, 0]), box('#ffffff', .55, .1, .05, [.07, 1.28, 0])], { n: 1.6 }],
   cablecar: ['Cable Car', () => { // California Street colours: closed in the middle, open benches at the ends
@@ -45,7 +47,7 @@ const T = {
       for (const z of [-.55, .55]) out.push(cyl('#55565e', .3, .3, .12, [e * 2.5, .3, z], [PI / 2, 0, 0], 12), cyl('#55565e', .3, .3, .12, [e * 1.5, .3, z], [PI / 2, 0, 0], 12));
     } return out; }, { where: 'road', n: 2.6, only: 'sf' }],
   potty: ['Porta-Potty', () => [box('#3f9fc9', 1.15, 2.1, 1.15, [0, 1.05, 0]), box('#f1ead9', 1.22, .16, 1.22, [0, 2.18, 0]), box('#2f7fa5', .75, 1.8, .03, [0, 1, .58]), cyl('#f1ead9', .06, .06, .4, [.4, 2.35, -.4])], { n: 1.8 }],
-  statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8, sf: 'Emperor Norton' }],
+  statue: ['Forgotten General', () => [box('#cfc8ba', 1.1, 1.1, 1.1, [0, .55, 0]), box('#e0dacd', 1.3, .15, 1.3, [0, 1.15, 0]), box('#5f8f80', .3, .8, .45, [0, 1.6, 0]), box('#5f8f80', .4, .75, .6, [0, 2.3, 0]), ball('#5f8f80', .17, [0, 2.85, 0]), box('#5f8f80', .45, .06, .3, [0, 3, 0]), box('#5f8f80', .8, .1, .1, [.4, 2.5, .3], [0, 0, .4])], { n: 1.8, names: { sf: 'Emperor Norton', seattle: 'Forgotten Founder' } }],
 };
 
 // Baked models, by their key in tools/bake-props.py
@@ -72,7 +74,7 @@ const REAL = {
   seltzer: ['Seltzer', { shop: 'convenience restaurant' }],
   wine: ['White Wine', { shop: 'restaurant alcohol' }],
   bubbly: ['Bubbly', { shop: 'bar alcohol restaurant' }],
-  hotdog: ['Half-Smoke', { shop: 'fast_food restaurant food_court', n: 1.5 , sf: 'Hot Dog' }],
+  hotdog: ['Half-Smoke', { shop: 'fast_food restaurant food_court', n: 1.5, names: { sf: 'Hot Dog', seattle: 'Seattle Dog', newyork: 'Street Cart Hot Dog' } }],
   slipper: ['Red Slide', { shop: 'shoes clothes' }],
   slipper2: ['Yellow Slide', { shop: 'shoes clothes' }],
   squash: ['Squash', { shop: 'greengrocer supermarket' }],
@@ -138,7 +140,7 @@ const REAL = {
   cherry: ['Cherry'],
   tennis: ['Tennis Ball', { where: 'park' }],
   pizza: ['Jumbo Slice', { shop: 'fast_food', n: 1.2 }],
-  crab: ['Maryland Crab', { shop: 'seafood restaurant', mv: .15, sf: 'Dungeness Crab' }],
+  crab: ['Maryland Crab', { shop: 'seafood restaurant', mv: .15, names: { sf: 'Dungeness Crab', seattle: 'Dungeness Crab', newyork: 'Blue Crab' } }],
   sparrow: ['Sparrow', { mv: .4, n: 1.4 }],
   pigeon: ['Pigeon', { mv: .3, n: 2 }],
   rat: ['Alley Rat', { mv: .9 }],
@@ -153,7 +155,6 @@ const REAL = {
   hydrant: ['Fire Hydrant'],
   meter: ['Parking Meter'],
   newsbox: ['Newspaper Box'],
-  mailbox: ['Mailbox'],
   stop: ['Stop Sign'],
   signal: ['Traffic Light'],
   lamp: ['Street Lamp', { n: 1.2 }],
@@ -165,8 +166,8 @@ const REAL = {
   p5: ['Barista', { mv: 1.2, n: 1.2 }],
   p6: ['Intern', { mv: 1.6, n: 1.2 }],
   p7: ['Regular', { mv: 1.1, n: 1.2 }],
-  staffer: ['Hill Staffer', { mv: 1.5, n: 1.5, sf: 'Startup Founder' }],
-  lobbyist: ['Lobbyist', { mv: 1.1, n: 1.5, sf: 'Venture Capitalist' }],
+  staffer: ['Hill Staffer', { mv: 1.5, n: 1.5, names: { sf: 'Startup Founder', seattle: 'Software Engineer', newyork: 'Investment Banker' } }],
+  lobbyist: ['Lobbyist', { mv: 1.1, n: 1.5, names: { sf: 'Venture Capitalist', seattle: 'Product Manager', newyork: 'Broadway Producer' } }],
   jogger: ['Jogger', { mv: 2.4, n: 1.2 }],
   runner: ['Serious Runner', { mv: 2.8 }],
   courier: ['Courier', { mv: 1.4 }],
@@ -189,15 +190,15 @@ const REAL = {
   ambulance: ['Ambulance', { where: 'road' }],
   food: ['Food Truck', { where: 'road', n: 1.6 }],
   icecream: ['Ice Cream Truck', { where: 'road', n: 1.6 }],
-  citybus: ['City Bus', { where: 'road', n: 1.8, sf: 'Muni Bus' }],
+  citybus: ['City Bus', { where: 'road', n: 1.8, names: { sf: 'Muni Bus', seattle: 'Metro Bus', newyork: 'MTA Bus' } }],
   school: ['School Bus', { where: 'road', n: 1.5 }],
   decker: ['Tour Bus', { where: 'road', n: 1.4 }],
   heli: ['Parked Helicopter', { where: 'park', n: .12 }],
-  sealion: ['Sea Lion', { n: 1.4, only: 'sf', mv: .25 }], seagull: ['Seagull', { n: 1.5, mv: .5 }], surfboard: ['Surfboard', { n: 1.4, only: 'sf' }], sailboat: ['Sailboat', { where: 'water', n: 1.6 }], yacht: ['Yacht', { where: 'water' }],
-  sourdough: ['Sourdough', { shop: 'bakery cafe', n: 1.4, only: 'sf' }], dimsum: ['Dim Sum', { shop: 'restaurant', n: 1.4, only: 'sf' }], skateboard: ['Skateboard', { n: 1.3 }], escooter: ['Abandoned E-Scooter', { n: 1.7 }],
-  guardian: ['Guardian Lion', { n: 1.1, only: 'sf' }], lantern: ['Paper Lantern', { shop: 'restaurant gift', n: 1.2, only: 'sf' }], vwbus: ['Hippie Van', { where: 'road', n: 1.5, only: 'sf' }], beetle: ['Beetle', { where: 'road' }],
+  sealion: ['Sea Lion', { n: 1.4, only: 'sf seattle', mv: .25 }], seagull: ['Seagull', { n: 1.5, mv: .5 }], surfboard: ['Surfboard', { n: 1.4, only: 'sf' }], sailboat: ['Sailboat', { where: 'water', n: 1.6 }], yacht: ['Yacht', { where: 'water' }],
+  sourdough: ['Sourdough', { shop: 'bakery cafe', n: 1.4, only: 'sf' }], dimsum: ['Dim Sum', { shop: 'restaurant', n: 1.4, only: 'sf seattle newyork' }], skateboard: ['Skateboard', { n: 1.3 }], escooter: ['Abandoned E-Scooter', { n: 1.7 }],
+  guardian: ['Guardian Lion', { n: 1.1, only: 'sf newyork' }], lantern: ['Paper Lantern', { shop: 'restaurant gift', n: 1.2, only: 'sf seattle newyork' }], vwbus: ['Hippie Van', { where: 'road', n: 1.5, only: 'sf seattle' }], beetle: ['Beetle', { where: 'road' }],
   burrito: ['Mission Burrito', { shop: 'restaurant fast_food', n: 1.6, only: 'sf' }], vinyl: ['Record', { shop: 'music books', n: 1.2 }], jukebox: ['Jukebox', { shop: 'bar pub' }], robot: ['Delivery Robot', { n: 1.5, mv: .8 }],
-  fishboat: ['Fishing Boat', { where: 'water', n: 1.6 }], rowboat: ['Rowboat', { where: 'water', n: 1.6 }], clam: ['Clam', { shop: 'seafood', only: 'sf' }], artlion: ['Painted Sea Lion', { only: 'sf' }],
+  fishboat: ['Fishing Boat', { where: 'water', n: 1.6 }], rowboat: ['Rowboat', { where: 'water', n: 1.6 }], clam: ['Clam', { shop: 'seafood', only: 'sf seattle newyork' }], artlion: ['Painted Sea Lion', { only: 'sf' }],
   balloon: ['Hot Air Balloon', { where: 'park', n: 1.5 }],
   crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };
@@ -205,7 +206,7 @@ const REAL = {
 async function loadReal() {
   const [bytes, atlas] = await Promise.all([load('shapes'), new THREE.TextureLoader().loadAsync(mediaUrl('props.webp'))]);
   atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4;
-  return { atlas, props: openShapes(bytes).map(({ key, pos, nor, wall, idx }) => { // see cityMaterial for what wall means
+  return { atlas, props: openShapes(bytes).filter((p) => REAL[p.key]).map(({ key, pos, nor, wall, idx }) => { // see cityMaterial for what wall means
     const g = new THREE.BufferGeometry(), v = pos.length / 3; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(v * 3).fill(1), 3)); g.setAttribute('wall', new THREE.BufferAttribute(wall, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     return [key, REAL[key][0], g, REAL[key][1]];
@@ -225,8 +226,8 @@ export async function makeProps() {
     geo.computeBoundingBox();
     const s = geo.boundingBox.getSize(V()), vol = s.x * s.y * s.z * .5;
     return {
-      key, name, dc: name, sf: o.sf ?? name, geo, vol, size: feel(vol, Math.max(s.x, s.z), s.y), r: Math.max(s.x, s.z) / 2, h: s.y,
-      only: o.only, where: o.where ?? 'any', mv: o.mv ?? 0, n: o.n ?? 1, shop: o.shop ? o.shop.split(' ') : [],
+      key, name, plain: name, names: o.names, geo, vol, size: feel(vol, Math.max(s.x, s.z), s.y), r: Math.max(s.x, s.z) / 2, h: s.y,
+      only: o.only?.split(' '), where: o.where ?? 'any', mv: o.mv ?? 0, n: o.n ?? 1, shop: o.shop ? o.shop.split(' ') : [],
     };
   }).sort((a, b) => a.size - b.size);
   return { types, atlas: real.atlas };

@@ -51,7 +51,15 @@ class Maker {
     this.quad([X - tx, y, Z - tz], [X + tx, y, Z + tz], [X + tx, y + H, Z + tz], [X - tx, y + H, Z - tz], [nx, 0, nz], c, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   }
   rect(x0, x1, z0, z1) { return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].flatMap(([x, z]) => this.at(x, z)); }
+
+  // A model made elsewhere, with its light smoothed over the corners. pos and idx as in the data files; place turns a corner into the frame's metres
+  mesh(pos, idx, c, place) {
+    const n = pos.length / 3, P = Array.from({ length: n }, (_, i) => place(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])), N = P.map(() => new THREE.Vector3()), a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let i = 0; i < idx.length; i += 3) { const [p, q, r] = [P[idx[i]], P[idx[i + 1]], P[idx[i + 2]]]; a.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).cross(b.set(r[0] - p[0], r[1] - p[1], r[2] - p[2])); for (let k = 0; k < 3; k++) N[idx[i + k]].add(a); }
+    const v = P.map((p, i) => this.v(...p, N[i].normalize().toArray(), c)); for (const i of idx) this.ch.tris(v[i]);
+  }
 }
+const lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------- The Capitol. x runs east, z south, from under the middle of the dome ----------
 function capitol(ch, stone, iron) {
@@ -143,4 +151,62 @@ function goldenGate(ch) {
   return { h: 230, size: 150, vol: 42267502, wrap: 1, outlines: [half, -half].map((z) => m.rect(-27, 27, z - 15, z + 15)).concat([m.rect(-18.5, 18.5, END - 6, END + 7), m.rect(-18.5, 18.5, LAST - 7, LAST + 5), m.rect(-19, 19, LAST + 5, LAST + 40), m.rect(-18.5, 18.5, -END - 7, -END + 6)]) };
 }
 
-export const HAND = { w66418809: (ch, stone) => capitol(ch, Object.assign(stone.clone().multiplyScalar(.86), { kind: stone.kind }), paint('#dedad0')), w537838948: (ch) => goldenGate(ch) };
+// ---------- Any suspension bridge, from the figures OpenCities gives for it (see bridges in tools/map.mjs). z runs along it ----------
+function bridge(ch, s) {
+  const [A, B] = [s.towers[0], s.towers.at(-1)], half = Math.hypot(B[0] - A[0], B[1] - A[1]) / 2, dx = (B[0] - A[0]) / half / 2, dz = (B[1] - A[1]) / half / 2, O = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], m = new Maker(ch, ...O, dz, -dx), far = s.ends.map((e) => Math.abs((e[0] - O[0]) * dx + (e[1] - O[1]) * dz)), stone = s.towerWidth > 0 && s.legs === 3;
+  const steel = paint(s.color), dim = Object.assign(steel.clone().multiplyScalar(.8), { kind: 25.5 }), rock = paint(s.towerColor ?? s.color, stone ? 4 : 25.5), pale = Object.assign(rock.clone().lerp(new THREE.Color('#ffffff'), .16), { kind: rock.kind }), road = paint('#55565a'), W = s.width / 2, top = A[2], end = (z) => far[z < 0 ? 0 : 1];
+  const deck = (z) => { const a = Math.abs(z); return a < half ? s.deck + 3 * (1 - (a / half) ** 2) : lerp(s.deck, s.deck * .62, Math.min(1, (a - half) / (end(z) - half))); }, cable = (z) => { const a = Math.abs(z); if (a <= half) return deck(0) + 2.5 + (top - 1 - deck(0) - 2.5) * (a / half) ** 2; const t = (a - half) / (end(z) - half); return lerp(top - 1, deck(z) + 1, t) - (top - s.deck) * .32 * t * (1 - t); };
+  for (const z of [-half, half]) {
+    if (stone) { // masonry, with two pointed arches over the road
+      const w = s.towerWidth / 2, t = s.legThickness * 1.5, open = (w * 2 - t * 3) / 2, arch = top - 9; m.box(-w - 3, w + 3, -4, 6, z - 10, z + 10, rock); m.box(-w - 1, w + 1, 6, s.deck - 3, z - 7.5, z + 7.5, rock, { top: pale });
+      for (const x of [-w + t / 2, 0, w - t / 2]) { m.box(x - t / 2, x + t / 2, s.deck - 3, arch, z - 5.5, z + 5.5, rock); for (const q of [-1, 1]) m.box(x - t / 4, x + t / 4, s.deck - 3, arch - 1, q > 0 ? z + 5.5 : z - 6.6, q > 0 ? z + 6.6 : z - 5.5, pale); }
+      for (const c of [-1, 1]) { const mid = c * (t + open) / 2; for (let i = 0; i < 9; i++) { const y0 = arch - 15 + i * 15 / 9, y1 = y0 + 15 / 9 + .02, gap = open / 2 * Math.sqrt(Math.max(0, 1 - ((i + 1) / 9) ** 1.7)); for (const q of [-1, 1]) m.box(q < 0 ? mid - open / 2 : mid + gap, q < 0 ? mid - gap : mid + open / 2, y0, y1, z - 4.6, z + 4.6, rock, { under: true }); } }
+      m.box(-w, w, arch, top - 2.4, z - 5.5, z + 5.5, rock, { under: true }); m.box(-w - 1, w + 1, top - 2.4, top, z - 6.8, z + 6.8, pale, { under: true }); m.box(-w - .5, w + .5, arch - .2, arch + 1, z - 6.1, z + 6.1, pale, { under: true });
+    } else { const t = Math.max(2.2, s.legThickness), xs = s.cables.length >= 4 ? [s.cables[0], s.cables[1], s.cables.at(-2), s.cables.at(-1)] : s.cables; m.box(-W - 5, W + 5, -4, 9, z - 11, z + 11, paint('#a9a294', 4)); const bars = [...s.crossbars].sort((p, q) => p - q);
+      for (const x of xs) for (const q of [-1, 1]) { m.beam([x, 9, z + q * 6], [x, top - 1, z + q * 2], t * .7, t * .8, steel); for (let y = 12; y < top - 6; y += 9) { const g = lerp(6, 2, (y - 9) / (top - 10)), h = lerp(6, 2, Math.min(1, (y) / (top - 10))); m.rod([x, y, z + q * g], [x, y + 9, z - q * h], .6, dim); } }
+      for (const y of bars) m.box(xs[0] - t / 2, xs.at(-1) + t / 2, y - 1.6, y + 1.6, z - 2.6, z + 2.6, steel, { under: true });
+      for (let i = 0; i < xs.length - 1; i += 2) for (let y = 12; y < top - 14; y += 13) { m.rod([xs[i], y, z], [xs[i + 1], y + 13, z], .9, dim); m.rod([xs[i + 1], y, z], [xs[i], y + 13, z], .9, dim); } for (const x of xs) m.lathe([[1.5, top - 1], [1.5, top + .6], [.5, top + 1.4], [0, top + 3]], 8, steel, x, z); }
+  }
+  const step = stone ? 9 : 12; for (const x of s.cables) { const line = []; for (let z = -far[0]; z < -half; z += 22) line.push(z); for (let i = 0; i <= 44; i++) line.push(-half + i * half / 22); for (let z = half + 22; z < far[1]; z += 22) line.push(z); line.push(far[1]); m.tube(line.map((z) => [x, cable(z), z]), stone ? .32 : .5, 5, steel);
+    for (let z = -far[0] + step; z < far[1]; z += step) if (cable(z) - deck(z) > 2) m.rod([x, deck(z), z], [x, cable(z), z], stone ? .12 : .16, steel);
+    if (stone) for (const o of [-half, half]) for (const q of [-1, 1]) for (let i = 1; i <= 12; i++) { const z = o + q * i * 9.5; if (Math.abs(z) < end(z)) m.rod([x, top - 3, o], [x, deck(z), z], .12, steel); } } // the fan of stays that only Brooklyn has
+  for (let z = -far[0]; z < far[1]; z += 15) { const e = Math.min(far[1], z + 15), P = deck(z), Q = deck(e), mid = (z + e) / 2, strip = (x0, x1, y, c, n = UP) => m.quad([x0, P + y, z], [x1, P + y, z], [x1, Q + y, e], [x0, Q + y, e], n, c); strip(-W, W, 0, road); strip(-W, W, -1.4, dim, DOWN); if (stone) { strip(-3.2, 3.2, 3.4, paint('#a98d66')); for (const x of [-3.2, 3.2]) m.rod([x, P, z], [x, P + 3.4, z], .4, steel); } else strip(-.3, .3, .05, paint('#d6a43a'));
+    for (const x of stone ? [-W, -W / 3, W / 3, W] : [-W, W]) { const H = stone ? 4.6 : 6.5; m.beam([x, P - .7, z], [x, Q - .7, e], .5, 1.5, steel); m.rod([x, P + H, z], [x, Q + H, e], .6, steel); m.rod([x, P, z], [x, deck(mid) + H, mid], .35, dim); m.rod([x, deck(mid) + H, mid], [x, Q, e], .35, dim); m.rod([x, P, z], [x, P + H, z], .35, steel); } }
+  const ends = [[-far[0] - 34, -far[0] + 2], [far[1] - 2, far[1] + 34]]; for (const [a, b] of ends) { const y = deck(a < 0 ? -far[0] : far[1]); m.box(-W - 3, W + 3, -2, y - .05, a, b, rock, { top: road }); for (const x of [-W - 3, W + 1.8]) m.box(x, x + 1.2, y - .05, y + 1.4, a, b, pale); for (let z = a + 6; z < b - 4; z += 9) for (const q of [-1, 1]) m.box(q > 0 ? W + 3 : -W - 3.8, q > 0 ? W + 3.8 : -W - 3, -2, y - 3, z - 1, z + 1, pale); }
+  return { h: top + 3, size: 118, vol: 9e5, wrap: 1, outlines: [-half, half].map((z) => m.rect(-W - 5, W + 5, z - 10, z + 10)).concat(ends.map(([a, b]) => m.rect(-W - 3.8, W + 3.8, a, b))) };
+}
+
+// ---------- The Space Needle ----------
+function needle(ch) {
+  const m = new Maker(ch, -532, -1204), white = paint('#e6e3da'), grey = paint('#aeb2b2'), dark = paint('#7c8487'), gold = paint('#d9873a'); let id = 5;
+  const R = (y) => (y < 113 ? 3.9 + 14.5 * ((113 - y) / 113) ** 1.75 : 3.9 + 7.6 * ((y - 113) / 38) ** 1.7), at = (a, r, side, y) => [Math.cos(a) * r - Math.sin(a) * side, y, Math.sin(a) * r + Math.cos(a) * side];
+  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + .5; for (const s of [-1, 1]) for (let y = 0; y < 150; y += 7.5) { const e = y + 7.5, w = (v) => 1.5 + 1.1 * Math.abs(v - 113) / 113; m.beam(at(a, R(y), s * w(y), y), at(a, R(e), s * w(e), e), 1.05, 1.7, white); } for (let y = 7.5; y < 150; y += 7.5) { const w = 1.5 + 1.1 * Math.abs(y - 113) / 113; m.beam(at(a, R(y), -w, y), at(a, R(y), w, y), .7, .7, white); if (y % 15 === 0) m.beam(at(a, 2.4, 0, y), at(a, R(y), 0, y), .5, .7, grey); } }
+  m.lathe([[3, 0], [3, 150]], 6, grey, 0, 0, .5); for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + 1.55; for (let y = 4; y < 148; y += 6) m.rod(at(a, 2.9, -1.3, y), at(a, 2.9, 1.3, y + 6), .35, dark); m.box(Math.cos(a) * 3.4 - 1, Math.cos(a) * 3.4 + 1, 60 + k * 30, 63 + k * 30, Math.sin(a) * 3.4 - 1, Math.sin(a) * 3.4 + 1, gold, { under: true }); }
+  m.lathe([[22, 0], [22, 4.6], [22.8, 4.8], [22.8, 5.6], [0, 6]], 36, white); for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; m.pane(Math.cos(a) * 22, .5, Math.sin(a) * 22, Math.cos(a), Math.sin(a), 3.6, 3.9, grey, ++id); } m.lathe([[15, 29], [17.5, 30], [17.5, 30.8], [16, 31], [16, 34], [17.8, 34.4], [17.6, 35], [3, 36.4]], 36, white); for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2; m.pane(Math.cos(a) * 16, 31, Math.sin(a) * 16, Math.cos(a), Math.sin(a), 2.7, 3, grey, ++id); }
+  // the saucer
+  m.lathe([[9, 147.5], [12.5, 149.5], [18, 151.6], [20.8, 153.2], [20.8, 153.9], [15.2, 154.1]], 48, white); m.lathe([[15.2, 154], [15.2, 158.4]], 48, grey); for (let i = 0; i < 48; i++) { const a = (i + .5) / 48 * Math.PI * 2; m.pane(Math.cos(a) * 15.2, 154.1, Math.sin(a) * 15.2, Math.cos(a), Math.sin(a), 1.95, 4.2, grey, ++id); }
+  m.lathe([[15.2, 158.3], [20.4, 158.7], [20.9, 159.1], [20.9, 159.7], [14.4, 160]], 48, white); m.lathe([[14, 160], [14, 163]], 36, grey); for (let i = 0; i < 36; i++) { const a = (i + .5) / 36 * Math.PI * 2; m.pane(Math.cos(a) * 14, 160, Math.sin(a) * 14, Math.cos(a), Math.sin(a), 2.3, 2.9, grey, ++id); m.rod([Math.cos(a) * 20.6, 159.6, Math.sin(a) * 20.6], [Math.cos(a) * 20.9, 161.8, Math.sin(a) * 20.9], .22, white); }
+  m.lathe([[14, 163], [17, 163.2], [17, 163.8], [11, 165.6], [6.5, 167], [4, 168.6], [3.4, 171.4]], 48, gold); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, C = Math.cos(a), S = Math.sin(a); m.beam([C * 9.5, 148.6, S * 9.5], [C * 20.4, 153, S * 20.4], .3, 1.1, white); m.beam([C * 16.8, 164, S * 16.8], [C * 5, 168, S * 5], .3, .6, white); }
+  m.lathe([[3.4, 171.4], [3.6, 171.6], [2, 173], [1.1, 174], [.8, 178], [.35, 179], [.25, 184]], 12, white); m.lathe([[.5, 184], [.5, 184.8], [0, 185]], 6, paint('#ff4a3a'));
+  return { h: 185, size: 115, vol: 52000, outlines: [Array.from({ length: 16 }, (_, i) => m.at(Math.cos(i / 8 * Math.PI) * 22.5, Math.sin(i / 8 * Math.PI) * 22.5)).flat()] };
+}
+
+// ---------- The Great Wheel, at the end of its pier. x runs along the wheel, z across it ----------
+function wheel(ch) {
+  const m = new Maker(ch, -62, 412, -.87, .49), white = paint('#eef0ef'), steel = paint('#c9cfd1'), wood = paint('#8d7a62'), glass = paint('#6f8fa3'), glow = paint('#4fa3c9'), Y = 29, R = 24.5; m.box(-34, 34, -2, 2.6, -11, 11, wood); for (let x = -32; x <= 32; x += 8) for (const z of [-10, 10]) m.box(x - .5, x + .5, -5, 2.6, z - .5, z + .5, wood);
+  const on = (a, r, z) => [Math.cos(a) * r, Y + Math.sin(a) * r, z]; for (const z of [-1.5, 1.5]) for (const r of [R, R - 2.6]) m.tube(Array.from({ length: 43 }, (_, i) => on(i / 42 * Math.PI * 2, r, z)), .26, 5, white);
+  for (let i = 0; i < 42; i++) { const a = i / 42 * Math.PI * 2, g = on(a, R + .2, 0); for (const z of [-1.5, 1.5]) { m.rod(on(a, R, z), on(a, R - 2.6, z), .22, white); m.rod(on(a, R, z), on(a + Math.PI / 42, R - 2.6, z), .18, steel); if (i % 2 === 0) m.rod(on(a, 1.6, z * 1.9), on(a, R - 2.6, z), .24, white); } m.beam(on(a, R, -1.5), on(a, R, 1.5), .3, .3, glow); m.box(g[0] - 1.15, g[0] + 1.15, g[1] - 2.9, g[1] - .7, -1.05, 1.05, glass, { top: white, under: true }); m.box(g[0] - 1.2, g[0] + 1.2, g[1] - 3.2, g[1] - 2.8, -1.1, 1.1, white, { under: true }); }
+  for (const s of [-1, 1]) { for (const x of [-13, 13]) m.beam([x, 2.6, s * 8.5], [0, Y, s * 3.2], 1.1, 1.1, white); m.beam([-7.5, 14, s * 6.2], [7.5, 14, s * 6.2], .7, .7, white); } for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, b = (i + 1) / 8 * Math.PI * 2; m.quad([Math.cos(a) * 1.8, Y + Math.sin(a) * 1.8, -4], [Math.cos(b) * 1.8, Y + Math.sin(b) * 1.8, -4], [Math.cos(b) * 1.8, Y + Math.sin(b) * 1.8, 4], [Math.cos(a) * 1.8, Y + Math.sin(a) * 1.8, 4], [Math.cos((a + b) / 2), Math.sin((a + b) / 2), 0], steel); }
+  return { h: Y + R + 1, size: 40, vol: 14000, outlines: [m.rect(-34, 34, -11, 11)] };
+}
+
+// ---------- The Statue of Liberty: her fort and pedestal from their dimensions, and she herself a model by Dystopia (see credits) ----------
+function liberty(ch, r) {
+  const t = Math.PI * .25, m = new Maker(ch, -4977, 7654, Math.cos(t), -Math.sin(t)), rock = paint('#bfae92', 4), pale = paint('#d3c6ae', 4), copper = paint('#7fb39f'), flame = paint('#ffcf5a'); let id = 9; const sq = (w, y0, y1, c, o) => m.box(-w, w, y0, y1, -w, w, c, o);
+  m.prism(Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2, q = i % 2 ? 34 : 48; return [Math.cos(a) * q, Math.sin(a) * q]; }), 0, 8.5, rock, pale); m.prism(Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2, q = i % 2 ? 34.8 : 49; return [Math.cos(a) * q, Math.sin(a) * q]; }), 8.5, 9.6, pale);
+  sq(20, 9.6, 13, rock, { top: pale }); sq(17, 13, 16, rock, { top: pale }); for (let i = 0; i < 6; i++) sq(14.6 - i * .55, 16 + i * 1.6, 17.6 + i * 1.6, rock); sq(12.4, 25.6, 26.8, pale); sq(10.6, 26.8, 39.5, rock); for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { for (const k of [-3.6, 0, 3.6]) m.pane(nx * 10.6 - nz * k, 29, nz * 10.6 + nx * k, nx, nz, 2.6, 8.4, rock, ++id); for (const k of [-5.6, -1.9, 1.9, 5.6]) m.column(nx * 11.3 - nz * k, nz * 11.3 + nx * k, 28, 38.2, .6, pale, 7); } sq(12, 38.2, 39.6, pale, { under: true }); sq(10.4, 39.6, 43.6, rock); sq(11.6, 43.6, 45, pale, { under: true }); sq(8.6, 45, 46.9, rock, { top: pale });
+  if (r.m) for (const [i, [pos, idx]] of r.m.entries()) m.mesh(pos, idx, i ? flame : copper, (x, y, z) => [x / 100, 46.9 + y / 100, z / 100]);
+  return { h: 93, size: 52, vol: 46000, outlines: [Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2, q = i % 2 ? 34 : 48; return m.at(Math.cos(a) * q, Math.sin(a) * q); }).flat()] };
+}
+
+export const HAND = { w12903132: needle, 'great-wheel': wheel, w32965412: (ch, wall, r) => liberty(ch, r), bridge, w66418809: (ch, stone) => capitol(ch, Object.assign(stone.clone().multiplyScalar(.86), { kind: stone.kind }), paint('#dedad0')), w537838948: (ch) => goldenGate(ch) };

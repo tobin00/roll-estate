@@ -13,6 +13,7 @@ export function add(name, size, shape, place) {
   c.n++; if (size > c.size) { c.size = size; if (place) c.shape = shape; }
 }
 export const count = () => have.size, found = have;
+export function empty() { have.clear(); for (const k of pics.keys()) pics.delete(k); } // for a new game
 export const picture = (renderer, material, c) => { let p = pics.get(c.name); if (!p) pics.set(c.name, (p = photograph(renderer, material, c))); return p; };
 
 const geometry = (s) => {

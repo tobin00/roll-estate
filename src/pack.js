@@ -15,7 +15,7 @@ export function read(b) {
 const color = (c) => (c ? parseInt(c.slice(1), 16) + 1 : 0), hex = (n) => (n ? '#' + (n - 1).toString(16).padStart(6, '0') : 0), KEEP = ['w766761337'];
 const curl = (x, z) => { let d = 0; for (let s = 32768, a = x + 65536 >> 1, b = z + 65536 >> 1; s; s >>= 1) { const r = a & s ? 1 : 0, q = b & s ? 1 : 0; d = d * 4 + (3 * r ^ q); if (!q) { if (r) { a = 65535 - a; b = 65535 - b; } [a, b] = [b, a]; } } return d; }; // place along a curve that visits neighbours together
 export function packCity(raw, looks = {}) {
-  const C = Object.fromEntries('first y nb bh bp bn mn mc mp mi look paint roads rn corners trees tree shops hills'.split(' ').map((k) => [k, []])), marks = new Set([...raw.landmarks.map((l) => l.id), ...KEEP]), ids = [], names = [];
+  const C = Object.fromEntries('first y nb bh bp bn mn mc mp mi look paint roads rn corners trees tree shops hills'.split(' ').map((k) => [k, []])), marks = new Set([...raw.landmarks.map((l) => l.id), ...Object.keys(raw.bridges ?? {}), ...KEEP]), ids = [], names = [];
   const pts = (b) => { const p = b.slice(6); if (raw.steps) for (let i = 2; i < p.length; i++) p[i] += p[i - 2]; return p; }, spot = (r) => (r.b?.[0] ? r.b[0].slice(6, 8) : r.m?.[0] ? [r.m[0][0][0], r.m[0][0][2]] : [0, 0]);
   raw.buildings.map((r) => [r, spot(r)]).sort((a, b) => curl(...a[1]) - curl(...b[1])).forEach(([r, at], i) => {
     if (marks.has(r.id)) ids.push([i, r.id]); if (r.name) names.push([i, r.name]); C.first.push(...at); C.y.push(r.y ?? 0); C.nb.push((r.b?.length ?? 0) * 1024 + (r.m?.length ?? 0));

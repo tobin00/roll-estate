@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { loadCity, loadPhotos, noise, leafDepth, nearestWall, cityMaterial, see, atlas, leaves, photos, garages } from './city.js';
+import { loadCity, loadPhotos, noise, leafDepth, nearestWall, cityMaterial, see, atlas, leaves, photos, garages, gap } from './city.js';
 import { CITIES } from './cities.js';
 import * as bag from './collection.js';
 import { Ball } from './ball.js';
@@ -52,6 +52,7 @@ const say = (n) => (n < 1 ? `${(n * 100).toFixed(n < .2 ? 1 : 0)} cm` : `${n.toF
 const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: null, x: 0 };
 const KEY = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyQ: 'ql', KeyE: 'qr' };
 addEventListener('keydown', (e) => {
+  if (!$('pick').hidden) { if (e.code === 'Escape' || (e.code === 'KeyP' && state === 'pause')) $('back').click(); return; } // a menu is up: Escape goes back a step
   if (e.code === 'Space') { if (state === 'play') { e.preventDefault(); dash(); } }
   else if (e.code === 'KeyT') { if (state === 'play') tow(); }
   else if (!$('card').hidden) { if (e.code === 'Escape') card.hide(); }
@@ -93,12 +94,12 @@ function takeItem(o) {
   const t = o.t; items.take(o); at.set(o.px, o.y + t.h / 2, o.pz); half.set(t.r, t.h / 2, t.r);
   ball.stick(turned(t.data, o.a), at, half, t); ball.vol += t.vol * 1.91 * gain(ball.d); got(t.name, Math.max(t.r * 2, t.h), t.geo); audio.pop(Math.min(1, t.size / ball.d)); if (crowd.person(t) && Math.random() < .4) talk.say(o, crowd.caught(), (p) => p.copy(ball.pos).setY(ball.pos.y + ball.d * .58));
 }
-const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree', palm: 'Palm Tree', cypress: 'Cypress' };
+const TREE = { cherry: 'Cherry Tree', oak: 'Oak', maple: 'Maple', urban: 'Street Tree' }, treeName = (k) => TREE[k] ?? city.plan.trees?.[k] ?? 'Tree';
 function takeTree(t) {
   t.alive = false; at.set(t.x, t.y + t.h / 2, t.z); half.set(t.h * .25, t.h / 2, t.h * .25);
-  ball.stick(turned(t.type.data, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(TREE[t.type.kind], t.h, t.type.mesh.geometry); audio.pop(Math.min(1, t.size / ball.d));
+  ball.stick(turned(t.type.data, t.i, t.h, t.color), at, half); ball.vol += t.vol * 1.91 * gain(ball.d); got(treeName(t.type.kind), t.h, t.type.mesh.geometry); audio.pop(Math.min(1, t.size / ball.d));
 }
-const house = () => (city.plan.garages ? 'Victorian' : 'Rowhouse');
+const house = () => city.plan.house;
 function takeBuilding(b) {
   const data = city.lift(b), shape = { ...data, pos: data.pos.slice(), nor: data.nor.slice() }; at.set(b.cx, b.y + b.h / 2, b.cz); half.set((b.x1 - b.x0) / 2, b.h / 2, (b.z1 - b.z0) / 2);
   if (b.wrap) ball.wrap(data); else ball.stick(data, at, half); ball.vol += b.vol * 1.91 * gainCity(ball.d);
@@ -246,7 +247,7 @@ function win() {
   wonAt = clock;  state = 'won'; $('wonhead').innerHTML = `You rolled <br>${city.plan.short}`; $('wontop').textContent = `All ${NUM[city.landmarks.length]} landmarks, rolled up`; $('sign').classList.remove('on'); $('hud').hidden = true; $('won').hidden = false; audio.fanfare(true); $('again').focus();
   $('score').textContent = `${count.toLocaleString()} things in ${mmss(clock)}, and you're ${say(ball.d)} wide.${jobs.finished() ? ` Side jobs done: ${jobs.finished()}.` : ''}`; const old = bestTime(city.plan.file); $('wontime').textContent = !old ? 'That is your time to beat.' : clock < old ? `New best time! It was ${mmss(old)}.` : `Your best time is ${mmss(old)}.`; if (!old || clock < old) try { localStorage.setItem(`roll-estate-best-${city.plan.file}`, clock); } catch { /* not kept here */ }
 }
-$('again').onclick = () => location.reload();
+$('again').onclick = () => pickCity();
 $('on').onclick = () => { $('won').hidden = true; $('hud').hidden = false; state = 'play'; $('on').blur(); };
 
 // ---------- Autopilot, for testing: heads for the best thing in reach ----------
@@ -298,7 +299,15 @@ function frame(now) {
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
 }
-function pause() { if (state === 'play') { state = 'pause'; audio.pause(true); sign('Taking a breather', 'Press P or tap II to roll on', 1e9); } else if (state === 'pause') { state = 'play'; audio.pause(false); signT = .01; } }
+function pause() {
+  if (state !== 'play') return; state = 'pause'; audio.pause(true); keys.clear(); dashT = 0; stick.id = look.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; $('sign').classList.remove('on'); $('hud').hidden = true; menu();
+}
+function resume() { $('pick').hidden = true; $('hud').hidden = false; state = 'play'; audio.pause(false); document.activeElement?.blur(); }
+// The pause menu. The ball is safe until a new starting spot is chosen, so there is nothing to confirm on the way
+function menu() {
+  choices('Taking a breather', [['Roll on', `${say(ball.d)} wide, with ${owned()} of ${city.landmarks.length} landmarks`, resume], ['Your collection', `${bag.count()} kinds of thing so far, and sharing`, collection],
+    ['Start over', `A fresh ball in ${city.plan.short}`, () => pickSpot(city.plan.file, menu)], ['Quit and pick another city', `${cityKeys.length} to choose from`, pickCity]], resume, 'Roll on');
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
 $('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow(); }; $('mute').onclick = (e) => e.currentTarget.classList.toggle('off', !audio.toggle()); $('dash').addEventListener('pointerdown', dash);
 
@@ -306,9 +315,9 @@ $('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow
 let before = 'play';
 function collection() {
   if (state === 'bag') { $('bag').hidden = true; state = before; if (before === 'won') $('won').hidden = false; else { $('hud').hidden = false; if (before === 'play') audio.pause(false); } return; }
-  before = state === 'pause' ? 'play' : state; if (state === 'pause') signT = .01; state = 'bag'; audio.pause(true); $('hud').hidden = true; $('won').hidden = true; $('sign').classList.remove('on'); keys.clear();
+  before = state === 'pause' ? 'play' : state; state = 'bag'; audio.pause(true); $('pick').hidden = true; $('hud').hidden = true; $('won').hidden = true; $('sign').classList.remove('on'); keys.clear();
   const first = (k) => items.trees.find((t) => t.kind === k).mesh.geometry;
-  bag.open([...items.types.map((t) => ({ name: t.name, size: Math.max(t.r * 2, t.h), shape: t.geo })), ...['urban', 'oak', 'maple', 'cherry', ...(city.plan.garages ? ['palm', 'cypress'] : [])].map((k) => ({ name: TREE[k], size: 9, shape: tall(first(k)) }))], count); $('shut').focus();
+  bag.open([...items.types.map((t) => ({ name: t.name, size: Math.max(t.r * 2, t.h), shape: t.geo })), ...['urban', 'oak', 'maple', 'cherry', ...Object.keys(city.plan.trees ?? {})].map((k) => ({ name: treeName(k), size: 9, shape: tall(first(k)) }))], count); $('shut').focus();
 }
 // A portrait of the ball for the share card, taken from the side with the best light and the clearest view.
 function portrait() {
@@ -333,21 +342,28 @@ $('open').onclick = collection; $('shut').onclick = collection; $('see').onclick
 // ---------- Choosing where to start ----------
 let kick = 0, day = -1, parts, looksLike, loading = null;
 const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? params.get('city') : cityKeys[Math.floor(Math.random() * cityKeys.length)];
-async function visit(key) { // put a city on screen, in place of the last one
-  if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
+async function visit(key, fresh) { // put a city on screen, in place of the last one. fresh: even if it is the same one, to put everything back
+  if (!fresh && city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
   if (city) { scene.remove(city.group); city.group.traverse((m) => m.geometry?.dispose()); items.dispose(); }
-  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); audio.fetchAll(); city = c; light.U.ridge.value = c.hills ? 1 : .35; lastReady = -1; here = ''; light.redraw();
+  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); audio.fetchAll(); city = c; light.U.ridge.value = c.plan.ridge; lastReady = -1; here = ''; light.redraw();
   $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
 }
-function choices(title, list, back) { // list: [name, note, what to do]
-  $('title').hidden = true; $('pick').hidden = false; $('picking').textContent = title; $('back').onclick = back;
+function choices(title, list, back, leave = 'Back') { // list: [name, note, what to do]
+  $('title').hidden = true; $('won').hidden = true; $('pick').hidden = false; $('pick').firstElementChild.scrollTop = 0; $('back').textContent = leave; $('back').hidden = leave === 'Roll on'; $('picking').textContent = title; $('back').onclick = back;
   $('choices').replaceChildren(...list.map(([name, note, go]) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = name; s.textContent = note; b.append(n, s); b.onclick = () => go(b); return b; })); $('choices').firstElementChild.focus({ preventScroll: true });
 }
-const pickCity = () => choices('Pick a city', cityKeys.map((k) => [CITIES[k].name, CITIES[k].note + (bestTime(CITIES[k].file) ? `. Your best: ${mmss(bestTime(CITIES[k].file))}` : ''), () => { visit(k); pickSpot(k); }]), () => { $('pick').hidden = true; $('title').hidden = false; });
-const pickSpot = (k) => choices(`Where in ${CITIES[k].short}?`, CITIES[k].starts.map((s) => [s[0], s[1], async (b) => {
+let coming = null; // the city on its way, if one was picked on the title screen. In the middle of a game nothing is fetched until the starting spot is picked, as the old city is still in play
+const pickCity = () => choices('Pick a city', cityKeys.map((k) => [CITIES[k].name, CITIES[k].note + (bestTime(CITIES[k].file) ? `. Your best: ${mmss(bestTime(CITIES[k].file))}` : ''), () => { if (state === 'title') coming = visit(k); pickSpot(k, pickCity); }]), () => { if (state === 'pause') return menu(); $('pick').hidden = true; $(state === 'won' ? 'won' : 'title').hidden = false; });
+const pickSpot = (k, back) => choices(`Where in ${CITIES[k].short}?`, CITIES[k].starts.map((s) => [s[0], s[1], async (b) => {
   if (b.parentElement.classList.contains('busy')) return; b.parentElement.classList.add('busy'); b.lastElementChild.textContent = 'Rolling out the streets…';
-  await new Promise((r) => setTimeout(r, 30)); while (city.plan !== CITIES[k]) await new Promise((r) => setTimeout(r, 80)); b.parentElement.classList.remove('busy'); begin(s[2], s[3]);
-}]), pickCity);
+  $('back').hidden = true; await new Promise((r) => setTimeout(r, 30));
+  try { if (state === 'title') await coming; else { await visit(k, true); clear(); } begin(s[2], s[3]); } catch (e) { console.error(e); b.lastElementChild.textContent = 'That city didn\'t load. Tap to try again'; if (state === 'title') coming = visit(k); }
+  b.parentElement.classList.remove('busy'); $('back').hidden = false;
+}]), back);
+// Back to a lucky penny
+function clear() {
+  ball.bare(START_D); bag.empty(); for (const f of flying) scene.remove(f.m); flying.length = 0; clock = goal = dashT = dashWait = bumpWait = count = wonAt = idle = gotT = signT = 0; biggest = START_D; day = -1; camPitch = .4; camDist = 1; $('got').textContent = ''; $('sign').classList.remove('on'); pilot.bad.clear();
+}
 // The nearest bit of pavement with room for the ball.
 function spot(x, z, r) {
   let best = 1e9, out = { x, z, yaw: 0 };
@@ -360,7 +376,7 @@ function spot(x, z, r) {
 function begin(x, z) {
   const d = ball.d, p = params.has('at') ? (([a, b]) => ({ x: a, z: b, yaw: 0 }))(params.get('at').split(',').map(Number)) : spot(x, z, d / 2); ball.pos.set(p.x, d / 2, p.z); yaw = +(params.get('yaw') ?? p.yaw); ball.roll(0, 0, 1, city.rest);
   while (goal < GOALS.length && d >= GOALS[goal][0]) goal++;
-  for (const id of ['title', 'pick']) $(id).hidden = true; $('hud').hidden = false; state = 'play'; items.stream(p.x, p.z, d); marks(); jobs.start(items.types); view(0, true); sign(`Roll up all ${NUM[city.landmarks.length]} landmarks`, 'To win', 4.5);
+  for (const id of ['title', 'pick']) $(id).hidden = true; $('hud').hidden = false; state = 'play'; audio.pause(false); document.activeElement?.blur(); items.stream(p.x, p.z, d); marks(); jobs.start(items.types); view(0, true); sign(`Roll up all ${NUM[city.landmarks.length]} landmarks`, 'To win', 4.5);
 }
 $('play').onclick = () => { audio.start(); pickCity(); };
 
@@ -379,6 +395,6 @@ $('play').onclick = () => { audio.start(); pickCity(); };
       const q = ball.pos.clone(); let free = false; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { go(x, z, 1.2); free ||= Math.hypot(q.x - ball.pos.x, q.z - ball.pos.z) > d * .5; } if (!free) out.stuck++; if ((wedged(ball.pos.x, ball.pos.z) > d * .06 || !free) && params.has('why')) (out.why ??= []).push([b.id, b.name, Math.round(ball.pos.x), Math.round(ball.pos.z), +wedged(ball.pos.x, ball.pos.z).toFixed(2), +above(b).toFixed(1)]);
     } return out;
   };
-  if (params.has('bot')) window.city = city, window.ballRef = ball, window.itemsRef = items, window.sim = (sec, ui = 0) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30, ball, top(ball.d)); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(ui ? sec : 0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
+  if (params.has('bot')) Object.defineProperty(window, 'city', { get: () => city }), window.groundGap = gap, window.three = { scene, renderer, camera }, window.photo = (name, shape) => { light.studio(true); const c = bag.picture(renderer, looksLike, { name, shape }); light.studio(false); return c; }, window.ballRef = ball, window.itemsRef = items, window.sim = (sec, ui = 0) => { for (let t = 0; t < sec; t += 1 / 30) { clock += 1 / 30; items.step(1 / 30, ball, top(ball.d)); step(1 / 30, pilot(1 / 30)); items.stream(ball.pos.x, ball.pos.z, ball.d); } hud(ui ? sec : 0); return { t: Math.round(clock), d: +ball.d.toFixed(3), count, tows: pilot.tows, x: Math.round(ball.pos.x), z: Math.round(ball.pos.z), marks: city.landmarks.filter((l) => !l.alive).map((l) => l.name), need: city.landmarks.map((l) => +(l.size / BITE).toFixed(0)) }; };
 })().catch((e) => { console.error(e); $('play').textContent = 'The city didn’t load. Refresh to try again'; });
 requestAnimationFrame(frame);
