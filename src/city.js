@@ -5,6 +5,9 @@ import { makeHills } from './hills.js';
 import { finish, WORLD_NORMAL } from './light.js';
 import { STRIDE } from './crowd.js';
 import { nightLife } from './glow.js';
+import { HAND } from './marks.js';
+import { load, mediaUrl } from './data.js';
+import { openCity } from './pack.js';
 
 const CHUNK = 400, GRID = 50;
 export const key = (i, j) => i * 100003 + j;
@@ -136,7 +139,7 @@ const SWAY = `
   #endif
 `;
 export async function loadPhotos() { // walls.webp is a stack of square photos
-  const img = await new THREE.ImageLoader().loadAsync('data/walls.webp'), n = img.width, k = img.height / n, c = document.createElement('canvas'); c.width = n; c.height = img.height;
+  const img = await new THREE.ImageLoader().loadAsync(mediaUrl('walls.webp')), n = img.width, k = img.height / n, c = document.createElement('canvas'); c.width = n; c.height = img.height;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
   const t = new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0, 0, n, img.height).data.buffer), n, n, k);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
@@ -301,10 +304,10 @@ function feet(r) {
 }
 
 export async function loadCity(plan, onProgress) {
-  let [raw, looks] = await Promise.all([plan.file, plan.looks].map(async (f) => f && (await fetch(`data/${f}.json`)).json()));
+  let raw = openCity(await load(plan.file));
   garages.value = plan.garages ?? 0;
   onProgress?.(.4); await new Promise((r) => setTimeout(r));
-  const sc = (a) => a.map((v) => v / 10);
+  const sc = (a) => Array.from(a, (v) => v / 10);
   const group = new THREE.Group();
   const marks = new Map(raw.landmarks.map((l) => [l.id, l.name]));
 
@@ -330,33 +333,35 @@ export async function loadCity(plan, onProgress) {
   const chunks = new Map(), trims = new Map(), list = [];
   for (const r of raw.buildings) {
     const outlines = []; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, h = 0, vol = 0;
-    const blocks = (r.b ?? []).map((k) => { const b = [k[0] / 10, k[1] / 10, k[2], k[3] / 10, k[4], k[5]]; const p = k.slice(6); if (raw.steps) for (let i = 2; i < p.length; i++) p[i] += p[i - 2]; b.p = sc(p); return b; });
+    const blocks = (r.b ?? []).map((k) => { const b = [k[0] / 10, k[1] / 10, k[2], k[3] / 10, k[4], k[5]]; b.p = sc(k.slice(6)); return b; });
     for (const k of blocks) { outlines.push(k.p); const b = bounds(k.p); x0 = Math.min(x0, b[0]); z0 = Math.min(z0, b[1]); x1 = Math.max(x1, b[2]); z1 = Math.max(z1, b[3]); h = Math.max(h, k[1]); vol += Math.abs(areaOf(k.p)) * (k[1] - k[0]); }
     for (const [pos] of r.m ?? []) for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i] / 10); x1 = Math.max(x1, pos[i] / 10); z0 = Math.min(z0, pos[i + 2] / 10); z1 = Math.max(z1, pos[i + 2] / 10); h = Math.max(h, pos[i + 1] / 10); }
     if (r.m) { vol += (x1 - x0) * (z1 - z0) * h * .4; outlines.push(...feet(r)); }
-    const long = Math.max(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const long = Math.max(x1 - x0, z1 - z0); let cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     vol = Math.min(vol, (x1 - x0) * (z1 - z0) * h); // stacked and overlapping blocks count once
     const ck = key(Math.floor(cx / CHUNK), Math.floor(cz / CHUNK));
     if (!chunks.has(ck)) { chunks.set(ck, new Chunk()); trims.set(ck, new Chunk()); }
-    const ch = chunks.get(ck), mark = marks.get(r.id), look = r.l ?? looks[r.id], trim = trims.get(ck);
+    const ch = chunks.get(ck), mark = marks.get(r.id), look = r.l, trim = trims.get(ck);
     // look: kind, colour, roof kind, roof colour, in hex
     const paint = (i, color) => Object.assign(new THREE.Color(color ?? '#' + look.slice(i + 1, i + 7)), { kind: parseInt(look[i], 16) });
-    const wall = paint(0), roof = mark && !r.l ? paint(7, '#eceae2') : paint(7); ch.ox = trim.ox = x0; ch.oz = trim.oz = z0; ch.oy = trim.oy = (r.y ?? 0) / 10;
+    const wall = paint(0), roof = mark && !hills ? paint(7, '#eceae2') : paint(7); ch.ox = trim.ox = x0; ch.oz = trim.oz = z0; ch.oy = trim.oy = (r.y ?? 0) / 10;
     const start = ch.m, tstart = trim.m, one = blocks[0], area = vol / Math.max(1, h), victorian = wall.kind === 7;
     const house = blocks.length === 1 && !r.name && h > 5 && h < 17.5 && area < 420, front = house ? streetSide(one.p, roadsIn) : -1;
     if (front >= 0) addTrim(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, plan.garages && (victorian || (wall.kind === 5 && vol % 3 < 1.2)));
-    for (const k of blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4), front);
+    const made = HAND[r.id]?.(ch, wall); if (made) { ({ h } = made); outlines.length = 0; outlines.push(...made.outlines); x0 = z0 = 1e9; x1 = z1 = -1e9; for (let i = start; i < ch.m; i++) { const v = ch.idx[i] * 3; x0 = Math.min(x0, ch.pos[v]); x1 = Math.max(x1, ch.pos[v]); z0 = Math.min(z0, ch.pos[v + 2]); z1 = Math.max(z1, ch.pos[v + 2]); } }
+    for (const k of made ? [] : blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4), front);
     if (!mark && blocks.length && !one[2] && area > 130 && h > 6) { // things people put on flat roofs
       let s = Math.abs(Math.round(cx * 7 + cz * 13)) % 9973; const rnd = () => (s = (s * 7919 + 17) % 9973) / 9973, tall = blocks.reduce((a, k) => (k[1] > a[1] ? k : a)), [u0, v0, u1, v1] = bounds(tall.p), many = tall[2] ? 0 : Math.min(7, 1 + Math.floor((u1 - u0) * (v1 - v0) / 260));
       const grey = ['#a9a8a4', '#8f9190', '#c2bfb6', '#7d756b'].map((c) => Object.assign(new THREE.Color(c), { kind: 25.5 }));
       for (let i = 0; i < many; i++) { const w = 1.2 + rnd() * 2.2, d = 1.2 + rnd() * 1.6, t = i ? .8 + rnd() * 1.1 : 2.6, x = u0 + (u1 - u0) * (.15 + .7 * rnd()), z = v0 + (v1 - v0) * (.15 + .7 * rnd()); if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inPoly(tall.p, x + a * w * .8, z + b * d * .8))) addBlock(trim, Object.assign([tall[1], tall[1] + t, 0, 0], { p: [x - w / 2, z - d / 2, x + w / 2, z - d / 2, x + w / 2, z + d / 2, x - w / 2, z + d / 2] }), grey[i % 4], grey[(i + 2) % 4], false); }
     }
-    for (const [pos, ix, color] of r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
+    for (const [pos, ix, color] of made ? [] : r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(color ? -3 : 0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;
       ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && !mark && r.id !== 'w766761337');
     } }
-    list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
+    if (made) { cx = (x0 + x1) / 2; cz = (z0 + z1) / 2; ({ vol } = made); }
+    list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: made?.wrap ?? r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: made?.size ?? r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
   }
   onProgress?.(.8); await new Promise((r) => setTimeout(r));
   const mat = cityMaterial(true);
@@ -406,7 +411,7 @@ export async function loadCity(plan, onProgress) {
 
   const shops = []; for (let i = 0; i < raw.shops.length; i += 3) shops.push({ x: raw.shops[i] / 10, z: raw.shops[i + 1] / 10, kind: raw.shopKinds[raw.shops[i + 2]] });
 
-  const { credit, streets, hoods, box } = raw, corners = Array.from({ length: raw.corners.length / 4 }, (_, i) => raw.corners.slice(i * 4, i * 4 + 4)), landmarks = raw.landmarks.map((l) => list.find((b) => b.id === l.id)); raw = looks = null; // the file is big: let it go
+  const { credit, streets, hoods, box } = raw, corners = Array.from({ length: raw.corners.length / 4 }, (_, i) => raw.corners.slice(i * 4, i * 4 + 4)), landmarks = raw.landmarks.map((l) => list.find((b) => b.id === l.id)); raw = null; // the file is big: let it go
   return {
     group, chunks, trims, buildings: list, near, plan, hills, ground, rest: hills?.rest ?? (() => 0), buildingAt, inPark, inWater: (x, z) => (inLake(x, z) && !inIsland(x, z)) || (!!hills && ground(x, z) < .7), roadsIn, trees, treeGrid, shops, credit, streets, hoods, corners,
     box, landmarks,

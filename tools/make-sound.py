@@ -6,7 +6,7 @@
 The tune is original: an easy, swung strut at 92 beats a minute. It plays the whole time someone is playing, so it stays
 in the background: nothing sharp, nothing on every beat, a different player on each tune, and stretches with no tune at all.
 It is played by FluidR3, one recording per note, from github.com/gleitz/midi-js-soundfonts and paulrosen/midi-js-soundfonts (CC BY 3.0).
-Writes public/data/music.mp3, sounds.mp3 and sound.json (where each sound starts, and the chord in every bar).
+Writes src/media/music.mp3, sounds.mp3 and sound.json (where each sound starts, and the chord in every bar).
 """
 import json, os, subprocess, sys
 import numpy as np
@@ -98,7 +98,7 @@ total = len(bars) * BAR; n = int(total * SR)
 tune = mix(band); tune[:len(tune) - n] += tune[n:]; tune = tune[:n]           # the last notes ring on into the first bar, so it loops
 tune = master(tune, .13)
 def save(a, path, rate='128k'): subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, path], input=a.astype('f4').tobytes(), check=True)
-PAD = .25; pad = int(PAD * SR); save(np.concatenate([tune[-pad:], tune, tune[:pad]]), 'public/data/music.mp3', '96k')  # a little spare each side, as mp3 blurs its ends
+PAD = .25; pad = int(PAD * SR); save(np.concatenate([tune[-pad:], tune, tune[:pad]]), 'src/media/music.mp3', '96k')  # a little spare each side, as mp3 blurs its ends
 
 # ---------- Sound effects ----------
 sounds, at, clips = {}, .1, [np.zeros((int(.1 * SR), 2))]
@@ -120,6 +120,6 @@ ta = lambda t, l, v, up=0: [(i, t, m + up, l, v) for i, ms in (('trumpet', (65, 
 add('grow', play(1.5, ta(0, .12, .5) + ta(.16, .7, .7) + [('percussion', .16, 49, 1.2, .35), ('percussion', 0, 43, .3, .5), ('percussion', .16, 36, .4, .9)], 5500, .3))
 add('land', play(3.2, ta(0, .12, .5) + ta(.17, .12, .5) + ta(.34, .3, .6, -2) + ta(.68, 1.6, .8) + [(i, .68, m, 1.8, .6) for i, m in (('string_ensemble_1', 77), ('string_ensemble_1', 81), ('tuba', 41))] + [('percussion', t, n, l, v) for t, n, l, v in ((0, 43, .3, .5), (.17, 43, .3, .5), (.34, 41, .3, .7), (.5, 41, .3, .5), (.68, 36, .5, 1), (.68, 49, 2.2, .5))], 6000, .35))
 add('whoosh', noise(.55, 150, 1100, lambda t: np.sin(np.pi * t ** .6) ** 2))
-save(np.concatenate(clips), 'public/data/sounds.mp3', '96k')
-json.dump({'bar': BAR, 'start': PAD, 'end': PAD + n / SR, 'chords': [[c[0] % 12, *sorted({m % 12 for m in c[1]})] for *_, c in bars], 'sounds': sounds}, open('public/data/sound.json', 'w'), separators=(',', ':'))
+save(np.concatenate(clips), 'src/media/sounds.mp3', '96k')
+json.dump({'bar': BAR, 'start': PAD, 'end': PAD + n / SR, 'chords': [[c[0] % 12, *sorted({m % 12 for m in c[1]})] for *_, c in bars], 'sounds': sounds}, open('data/sound.json', 'w'), separators=(',', ':'))
 power = np.abs(np.fft.rfft(tune.mean(1))) ** 2; hz = np.fft.rfftfreq(n, 1 / SR); print(f'{total:.0f} s, peak {np.abs(tune).max():.2f},', *(f'{lo}-{hi} Hz {power[(hz >= lo) & (hz < hi)].sum() / power.sum():.0%}' for lo, hi in ((30, 150), (150, 600), (600, 2500), (2500, 15000))))

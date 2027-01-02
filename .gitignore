@@ -3,3 +3,4 @@ dist/
 .cache/
 showroom.html
 __pycache__/
+src/packed

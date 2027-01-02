@@ -23,23 +23,37 @@ export async function draw({ picture, head, name, facts, finds }) {
   });
   // the name of the game, hung in the corner
   x.textAlign = 'center'; x.font = '400 46px "Titan One"'; const lw = x.measureText('Roll Estate').width + 56; x.fillStyle = PAPER; x.fillRect(62 + 34, 0, 14, 44); x.fillRect(62 + lw - 48, 0, 14, 44); box(62, 40, lw, 86, 10, RED); x.lineWidth = 3.5; x.beginPath(); x.roundRect(70, 48, lw - 16, 70, 6); x.stroke(); x.fillStyle = PAPER; x.fillText('Roll Estate', 62 + lw / 2, 99);
+  // and where to play it, for places where a picture is all you can post
+  if (HOME) { x.font = '700 27px "Nunito Sans"'; const t = HOME.replace(/^https:\/\/|\/$/g, ''), w = x.measureText(t).width + 36; box(W - 62 - w, 62, w, 46, 23, '#1f2a44cc'); x.fillStyle = PAPER; x.fillText(t, W - 62 - w / 2, 94); }
   return c;
 }
 
 // ---------- The screen it is shown on ----------
-let blob, file, url, note; const inClaude = () => !!window.claude?.use, tell = (t) => { clearTimeout(note); $('cardnote').textContent = t; note = setTimeout(() => ($('cardnote').textContent = HOLD()), 4000); };
-const HOLD = () => (matchMedia('(pointer: coarse)').matches ? 'You can also press and hold the picture to save it.' : 'You can also right-click the picture to save or copy it.');
+// HOME is the game's own address (vite.config.js), or nothing in the copy inside Claude, which has no address of its own to share.
+let blob, file, url, link, words, note; const inClaude = () => !!window.claude?.use, touch = matchMedia('(pointer: coarse)').matches, HOLD = touch ? 'Press and hold the picture to save it.' : 'Right-click the picture to save or copy it.';
+const tell = (t) => { clearTimeout(note); $('cardnote').textContent = t; note = setTimeout(() => ($('cardnote').textContent = HOLD), 7000); };
 let downloads = null; if (inClaude()) window.claude.use('downloads').then((d) => { downloads = d; if (d && blob) $('cardsave').hidden = false; }).catch(() => {});
-export async function show(canvas, slug, text) {
-  blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', .9)); file = new File([blob], `roll-estate-${slug}.jpg`, { type: 'image/jpeg' }); file.words = text; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
-  $('cardpic').src = url; $('cardpic').alt = text; $('cardnote').textContent = HOLD(); let can = false; try { can = navigator.canShare?.({ files: [file] }); } catch { /* not here */ }
-  $('cardshare').hidden = !can; $('cardcopy').hidden = !(navigator.clipboard?.write && window.ClipboardItem); $('cardsave').hidden = inClaude() && !downloads; $('card').hidden = false; $('cardshut').focus();
+// stats: { c: city, w: metres wide, n: things, t: seconds, m: landmarks }. share.php turns them into the preview that Twitter and Facebook show.
+export async function show(canvas, stats, text) {
+  blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', .9)); file = new File([blob], `roll-estate-${stats.c}.jpg`, { type: 'image/jpeg' }); words = text; link = HOME && `${HOME}share.php?${new URLSearchParams(stats)}`; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+  $('cardpic').src = url; $('cardpic').alt = text; $('cardnote').textContent = HOLD; let can = false; try { can = navigator.canShare?.({ files: [file] }); } catch { /* not here */ }
+  $('cardshare').hidden = !can || (!!HOME && !touch); $('cardcopy').hidden = !(navigator.clipboard?.write && window.ClipboardItem) || (!!HOME && touch); $('cardsave').hidden = inClaude() && !downloads; for (const k of ['cardx', 'cardfb', 'cardig', 'cardlink']) $(k).hidden = !HOME; $('card').hidden = false; $('cardshut').focus();
   show.png = new Promise((r) => canvas.toBlob(r, 'image/png')); // the clipboard only takes this kind
 }
 export const hide = () => { $('card').hidden = true; };
-$('cardshare').onclick = async () => { try { await navigator.share({ files: [file], text: file.words }); } catch (e) { if (e.name !== 'AbortError') { $('cardshare').hidden = true; tell(`Sharing is switched off here. ${HOLD().replace('You can also p', 'P').replace('You can also r', 'R')}`); } } };
-$('cardcopy').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': show.png })]); tell('Copied. Paste it anywhere.'); } catch { $('cardcopy').hidden = true; tell(`Copying is switched off here. ${HOLD().replace('You can also p', 'P').replace('You can also r', 'R')}`); } };
-$('cardsave').onclick = async () => {
-  if (!inClaude()) { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); return tell('Saved.'); }
-  try { await downloads.save({ filename: file.name, data: blob }); tell('Saved.'); } catch { tell(`Not saved. ${HOLD().replace('You can also p', 'P').replace('You can also r', 'R')}`); }
+const copyPicture = () => { try { return navigator.clipboard.write([new ClipboardItem({ 'image/png': show.png })]); } catch (e) { return Promise.reject(e); } };
+const save = async () => { if (!inClaude()) { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); } else await downloads.save({ filename: file.name, data: blob }); };
+const send = async () => { try { await navigator.share({ files: [file], text: link ? `${words} ${link}` : words }); return true; } catch (e) { return e.name === 'AbortError'; } };
+const go = (where) => window.open(where, '_blank', 'noopener');
+// These two sites take a link, not a picture. So put the picture on the clipboard as well, ready to paste into the post.
+const post = (where) => { const copied = touch ? null : copyPicture(); go(where); copied?.then(() => tell('Your picture is copied too. Paste it into the post if you like.'), () => {}); };
+$('cardx').onclick = () => post(`https://twitter.com/intent/tweet?${new URLSearchParams({ text: words, url: link })}`);
+$('cardfb').onclick = () => post(`https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({ u: link })}`);
+$('cardig').onclick = async () => { // Instagram takes pictures only from a phone's share menu, or by hand
+  if (touch && !$('cardshare').hidden) { tell('Pick Instagram from the list.'); if (await send()) return; }
+  await save(); tell('Picture saved. Add it to a new post on Instagram.'); if (!touch) go('https://www.instagram.com/');
 };
+$('cardlink').onclick = async () => { try { await navigator.clipboard.writeText(link); tell('Link copied.'); } catch { tell(link); } };
+$('cardshare').onclick = async () => { if (!(await send())) { $('cardshare').hidden = true; tell(`Sharing is switched off here. ${HOLD}`); } };
+$('cardcopy').onclick = () => copyPicture().then(() => tell('Copied. Paste it anywhere.'), () => { $('cardcopy').hidden = true; tell(`Copying is switched off here. ${HOLD}`); });
+$('cardsave').onclick = () => save().then(() => tell('Saved.'), () => tell(`Not saved. ${HOLD}`));

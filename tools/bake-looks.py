@@ -6,7 +6,7 @@
 Walls come from DC's tax assessor, matched to our buildings by lot. Roof colors are measured from the
 city's 2025 aerial photo. Well-known buildings are in KNOWN, by hand. The data has no wall colors, so
 those are picked to suit the material. Photos are from Poly Haven and ambientCG, all CC0.
-Writes public/data/looks.json and public/data/walls.webp.
+Writes data/looks.json and src/media/walls.webp.
 """
 import collections, concurrent.futures as cf, io, json, math, os, re, subprocess, sys, urllib.parse, zipfile
 import numpy as np
@@ -111,7 +111,7 @@ def roof_color(shape):
 
 plots = [(s, Polygon([((x - LON) * KX, -(y - LAT) * KZ) for x, y in r[0]]).buffer(0)) for s, r in lots if s in walls and len(r[0]) > 3]
 tree = STRtree([p for _, p in plots])
-city = json.load(open('public/data/dc.json')); marks = {l['id']: l['name'] for l in city['landmarks']}
+city = json.load(open('data/dc.json')); marks = {l['id']: l['name'] for l in city['landmarks']}
 looks, tally = {}, collections.Counter()
 def pick(list, id): return list[sum(map(ord, id)) * 7919 % len(list)]
 for b in city['buildings']:
@@ -139,7 +139,7 @@ for b in city['buildings']:
     r, g, bl = c
     roof = 'tile' if r > g * 1.32 and r > 95 else 'metal' if g > r * 1.06 and g >= bl * .97 else 'slate' if any(k[2] not in (0, 2) for k in b.get('b', [])) else 'stucco'
     looks[id] = f'{KINDS.index(kind):x}{color[1:]}{KINDS.index(roof):x}' + ''.join(f'{int(v):02x}' for v in c); tally[kind] += 1; tally['roof ' + roof] += 1
-json.dump(looks, open('public/data/looks.json', 'w'), separators=(',', ':'))
+json.dump(looks, open('data/looks.json', 'w'), separators=(',', ':'))
 print(dict(tally))
 
 # Photos: each one divided by its own average, so the game can tint it any color.
@@ -159,5 +159,5 @@ for i, name in enumerate(PHOTOS):
         j = photo('marble_01'); j = (j / j.mean((0, 1))).mean(2, keepdims=True); r = r.mean(2, keepdims=True) * .9 + r * .1; r = r * np.clip(j, .6, 1.15)
     r = np.clip(r, .02, 4) ** STRONG.get(name, 1); r = r / r.mean((0, 1))
     strip.paste(Image.fromarray((np.sqrt(np.clip(r, 0, 4)) * .5 * 255).astype('uint8')), (0, i * S))  # the game squares it back
-strip.save('public/data/walls.webp', quality=78, method=6)
-print(os.path.getsize('public/data/looks.json') // 1024, 'KB looks', os.path.getsize('public/data/walls.webp') // 1024, 'KB photos')
+strip.save('src/media/walls.webp', quality=78, method=6)
+print(os.path.getsize('data/looks.json') // 1024, 'KB looks', os.path.getsize('src/media/walls.webp') // 1024, 'KB photos')

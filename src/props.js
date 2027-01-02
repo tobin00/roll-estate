@@ -2,6 +2,9 @@
 // Nearly all are real models, shrunk by tools/bake-props.py. The few built here from primitives are
 // local jokes that no library has.
 import * as THREE from 'three';
+import { load, mediaUrl } from './data.js';
+import { openShapes } from './pack.js';
+import trees from '../data/trees.json';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { PI } = Math;
@@ -199,22 +202,11 @@ const REAL = {
   crane: ['Tower Crane', { where: 'walk', n: 1.4 }],
 };
 
-// The shapes travel as text (base64 in JSON), because some hosts won't serve a raw binary file.
-const unpack = ({ base64 }) => { const s = atob(base64), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
-
 async function loadReal() {
-  const [list, bin, atlas] = await Promise.all([
-    fetch('data/props.json').then((r) => r.json()), fetch('data/shapes.json').then((r) => r.json()).then(unpack), new THREE.TextureLoader().loadAsync('data/props.webp')]);
+  const [bytes, atlas] = await Promise.all([load('shapes'), new THREE.TextureLoader().loadAsync(mediaUrl('props.webp'))]);
   atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4;
-  return { atlas, props: list.map(({ key, size: [w, h, d], at, v, t }) => {
-    const q = new Uint16Array(bin, at, v * 5), idx = new Uint16Array(bin, at + v * 10, t * 3), nor = new Int8Array(bin, at + v * 10 + t * 6, v * 3);
-    const pos = new Float32Array(v * 3), wall = new Float32Array(v * 2);
-    for (let i = 0; i < v; i++) {
-      pos[i * 3] = (q[i * 3] / 65535 - .5) * w; pos[i * 3 + 1] = q[i * 3 + 1] / 65535 * h; pos[i * 3 + 2] = (q[i * 3 + 2] / 65535 - .5) * d;
-      wall[i * 2] = -2 - q[v * 3 + i * 2] / 65535; wall[i * 2 + 1] = q[v * 3 + i * 2 + 1] / 65535; // see cityMaterial for what wall means
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(nor, (x) => x / 127), 3));
+  return { atlas, props: openShapes(bytes).map(({ key, pos, nor, wall, idx }) => { // see cityMaterial for what wall means
+    const g = new THREE.BufferGeometry(), v = pos.length / 3; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(v * 3).fill(1), 3)); g.setAttribute('wall', new THREE.BufferAttribute(wall, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     return [key, REAL[key][0], g, REAL[key][1]];
   }) };
@@ -243,7 +235,7 @@ export async function makeProps() {
 // Trees: cut-out photographs of real ones (tools/bake-trees.py) on crossed cards, one metre tall. The
 // normals all point up, so the light in the photograph is the light you see.
 export async function makeTrees() {
-  const [{ side, kinds }, leaves] = await Promise.all([fetch('data/trees.json').then((r) => r.json()), new THREE.TextureLoader().loadAsync('data/trees.webp')]);
+  const { side, kinds } = trees, leaves = await new THREE.TextureLoader().loadAsync(mediaUrl('trees.webp'));
   leaves.flipY = false; leaves.colorSpace = THREE.SRGBColorSpace; leaves.anisotropy = 4;
   const geos = kinds.map(({ kind, tiles, wide, stem, crown, bark }) => {
     const pos = [], wall = [], nor = [], col = [], h = wide / 2, c = new THREE.Color().setRGB(...bark, THREE.SRGBColorSpace);

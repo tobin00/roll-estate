@@ -419,9 +419,9 @@ def main():
         items.append({'key': k, 'asset': a, 'size': [round(float(x), 4) for x in size], 'at': len(blob), 'v': len(v), 't': len(t)})
         blob += np.round((v / q + [.5, 0, .5]).clip(0, 1) * 65535).astype('<u2').tobytes() + np.round(u * 65535).astype('<u2').tobytes() + t.astype('<u2').tobytes() + np.round(nor * 127).astype('i1').tobytes(); blob += b'\0' * (-len(blob) % 2)
         print(f'{k:13}{a:48}{len(t):5} tris  ' + ' x '.join(f'{x:.2f}' for x in size), flush=True)
-    Image.fromarray((atlas.clip(0, 1) * 255).astype(np.uint8)).save('public/data/props.webp', quality=88, method=6)
-    json.dump({'base64': base64.b64encode(blob).decode()}, open('public/data/shapes.json', 'w')); json.dump(items, open('public/data/props.json', 'w'), separators=(',', ':'))
-    print(len(blob) // 1024, 'KB shapes', os.path.getsize('public/data/props.webp') // 1024, 'KB picture')
+    Image.fromarray((atlas.clip(0, 1) * 255).astype(np.uint8)).save('src/media/props.webp', quality=88, method=6)
+    json.dump({'base64': base64.b64encode(blob).decode()}, open('data/shapes.json', 'w')); json.dump(items, open('data/props.json', 'w'), separators=(',', ':'))
+    print(len(blob) // 1024, 'KB shapes', os.path.getsize('src/media/props.webp') // 1024, 'KB picture')
 
 
 if __name__ == '__main__': main()

@@ -1,0 +1,58 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      READY: ${{ secrets.DEPLOY_SSH_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: php -l dist/share.php
+
+      # Until tools/setup-deploy.sh has been run there is no key, and nothing to publish with.
+      - name: Say so if there is no deploy key
+        if: env.READY != 'true'
+        run: echo "::warning::Not published. Run tools/setup-deploy.sh once to create the deploy key."
+
+      - name: Configure restricted SSH deployment
+        if: env.READY == 'true'
+        env:
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # rrsync roots every path at the rollestate directory, so the target is ".".
+      # New files go up first and old ones are removed last, so nobody mid-visit finds a file missing.
+      - name: Publish static files
+        if: env.READY == 'true'
+        run: |
+          timeout 240s rsync --recursive --verbose --delete-after --delay-updates --timeout=60 \
+            -e 'ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15' \
+            dist/ tobin@coziahr.com:.

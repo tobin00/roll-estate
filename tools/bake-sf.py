@@ -6,7 +6,7 @@
 OpenCities gives streets, parks, hills, towers and detailed landmarks. The city's own open data (public
 domain) fills in every house: its outline and laser-measured height, and the assessor's year and construction
 type. Roof colors are measured from the USGS aerial photo. Nobody records paint, so wall colors are picked to
-suit. Writes public/data/sf.json.
+suit. Writes data/sf.json.
 """
 import collections, io, json, math, os, re, subprocess, sys
 import numpy as np
@@ -131,7 +131,7 @@ for id, ms in drawn.items():
 for b in M['buildings']:
     if b.get('id') in drawn or not b.get('mesh'): continue
     p = np.array(b['mesh']['positions']).reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]; y = max(p[:, 1].min(), 0); p[:, 1] -= y; hull = MultiPoint(p[:, [0, 2]]).convex_hull
-    if 'Tunnel' in (b.get('name') or '') or b.get('name') == 'Rainbow Crosswalks': continue
+    if 'Tunnel' in (b.get('name') or '') or b.get('name') == 'Rainbow Crosswalks' or b.get('id') == 'w1330586852': continue  # the last is half of the bridge again
     nm = names.get(b.get('id')) or b.get('name') or ''; k, c = dress(nm, '', b['height'], hull.area, len(out), None)
     add({'id': b.get('id') or f'm{len(out)}', 'name': nm or None, 'y': dm(y), 'm': [[[dm(v) for v in p.ravel()], b['mesh']['indices']]], 'l': look(k, c, (168, 160, 150) if 'Alcatraz' not in nm else (150, 140, 118))}, hull)
 index = STRtree(taken); solid = list(taken)
@@ -200,6 +200,6 @@ city = {'steps': 1, 'credit': 'Map: <a href="https://opencities.dev" target="_bl
     'landmarks': [{'id': i, 'name': n} for i, n in MARKS], 'buildings': out, 'roads': [[dm(r['width']), *ring(r['line'])] for r in M['roads']], 'parks': [ring(p) for p in M['parks']], 'water': [ring(p) for p in M['water']], 'islands': [ring(p) for p in M['islands']],
     'land': [ring(p) for p in M['land']], 'piers': [ring(p) for p in M['piers']], 'trees': trees, 'treeKinds': kinds, 'corners': [v for e, n, a, b in M['corners'] if a is not None and b is not None and a != b for v in (round(e), -round(n), street(a), street(b))], 'streets': NAMES,
     'hoods': [[round(x), round(z), n] for x, z, n in spotsof if BOX['x0'] - 900 < x < BOX['x1'] + 900 and -BOX['n1'] - 900 < z < -BOX['n0'] + 900], 'shopKinds': shops, 'shops': [v for e, n, k in M['shops'] for v in (dm(e), dm(-n), shops.index(k))]}
-json.dump(city, open('public/data/sf.json', 'w'), separators=(',', ':'))
+json.dump(city, open('data/sf.json', 'w'), separators=(',', ':'))
 print(len(out), 'buildings', len(kept), 'from OpenCities', dict(tally), collections.Counter(KINDS[int(b['l'][0], 16)] for b in out), collections.Counter(kinds)); print({k: len(json.dumps(v, separators=(',', ':'))) // 1024 for k, v in city.items()}, 'KB', len([b for b in out if b.get('name')]), 'named')
 print('points per house', np.mean([(len(b['b'][0]) - 6) / 2 for b in out if b.get('b')]))

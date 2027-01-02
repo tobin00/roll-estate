@@ -1,7 +1,7 @@
 // The cities you can roll through. Starting spots are metres east and south of each map's zero point.
 export const CITIES = {
   dc: {
-    name: 'Washington, DC', short: 'DC', note: 'Flat, marble and full of pigeons', file: 'dc', looks: 'looks', far: 7500,
+    name: 'Washington, DC', short: 'DC', note: 'Flat, marble and full of pigeons', file: 'dc', far: 7500,
     view: { mark: 0, away: 430, up: 150, look: 45 }, // what the title screen circles
     starts: [
       ['Eastern Market', 'Rowhouses, brunch and the farm stands', 31, -262], ['Navy Yard', 'Down by the ballpark and the river', -620, 960], ['Chinatown', 'Right in the thick of downtown', -2180, -1680],

@@ -273,6 +273,7 @@ function frame(now) {
   const raw = (now - prev) / 1000; prev = now; if (!city) return; const dt = Math.min(.05, raw || .016), t0 = performance.now();
   if (state === 'play') {
     clock += dt; items.step(dt, ball, top(ball.d), speak); step(dt, bot && !params.has('still') ? pilot(dt) : input()); items.stream(ball.pos.x, ball.pos.z, ball.d); hud(dt); view(dt);
+    if (bot && window.eyeAt) { camera.position.set(...window.eyeAt[0]); aim.set(...window.eyeAt[1]); camera.lookAt(aim); camera.near = 1; camera.far = 5000; camera.updateProjectionMatrix(); camera.getWorldDirection(flat).setY(0).normalize(); see.value.w = .01; } // a free camera, for looking at landmarks
     if (dashT > 0) puff.trail(ball.pos.x, ball.base, ball.pos.z, ball.d); kick += ((dashT > 0 ? 9 : 0) - kick) * (1 - Math.exp(-dt * 6)); camera.fov = (camera.aspect < 1 ? 66 : 52) + kick;
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t -= dt; f.v.y -= 9.8 * ball.d * .9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 6; f.m.scale.setScalar(Math.min(1, f.t * 2)); if (f.t <= 0) { scene.remove(f.m); flying.splice(i, 1); } }
   } else if (state === 'title') {
@@ -323,7 +324,7 @@ function portrait() {
 async function brag() {
   const n = owned(), all = city.landmarks.length, done = n === all, picture = portrait(); light.studio(true); const finds = card.oddest(bag.found).map((c) => ({ name: c.name, n: c.n, pic: bag.picture(renderer, looksLike, c) })); light.studio(false); if (state === 'won') view(0, true);
   const facts = [`${say(ball.d)} wide`, `${count.toLocaleString()} things`, done ? mmss(wonAt) : `${n} of ${all} landmarks`];
-  card.show(await card.draw({ picture, head: done ? 'I rolled up all of' : 'I\'m rolling up', name: city.plan.name, facts, finds }), city.plan.short.toLowerCase().replace(/\W+/g, '-'), done ? `I rolled up ${city.plan.short} in ${mmss(wonAt)}.` : `I'm rolling up ${city.plan.short}.`);
+  card.show(await card.draw({ picture, head: done ? 'I rolled up all of' : 'I\'m rolling up', name: city.plan.name, facts, finds }), { c: city.plan.file, w: Math.max(1, Math.round(ball.d)), n: count, t: done ? Math.round(wonAt) : 0, m: n }, done ? `I rolled up all of ${city.plan.name} in ${mmss(wonAt)}. Can you beat that?` : `I'm rolling up ${city.plan.name}, one lucky penny at a time.`);
 }
 $('brag').onclick = brag; $('brag2').onclick = brag; $('cardshut').onclick = card.hide;
 const talls = new Map(), tall = (g) => { if (!talls.has(g)) talls.set(g, g.clone()); return talls.get(g); };
@@ -335,7 +336,7 @@ const cityKeys = Object.keys(CITIES), chosen = CITIES[params.get('city')] ? para
 async function visit(key) { // put a city on screen, in place of the last one
   if (city?.plan === CITIES[key]) return; const turn = (loading = {}), c = await loadCity(CITIES[key]); if (loading !== turn) { c.group.traverse((m) => m.geometry?.dispose()); return; }
   if (city) { scene.remove(city.group); city.group.traverse((m) => m.geometry?.dispose()); items.dispose(); }
-  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); city = c; light.U.ridge.value = c.hills ? 1 : .35; lastReady = -1; here = ''; light.redraw();
+  const { propMat, props, trees } = parts; garages.value = CITIES[key].garages ?? 0; items = new Items(c, propMat, looksLike, props.types, trees.geos); scene.add(c.group, items.group); audio.fetchAll(); city = c; light.U.ridge.value = c.hills ? 1 : .35; lastReady = -1; here = ''; light.redraw();
   $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
 }
 function choices(title, list, back) { // list: [name, note, what to do]

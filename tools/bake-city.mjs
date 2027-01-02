@@ -89,7 +89,6 @@ const out = {
   shopKinds: kinds,
   shops: shops.flatMap((s) => [dm(s.at[0]), -dm(s.at[1]), kinds.indexOf(s.kind)]),
 };
-fs.mkdirSync('public/data', { recursive: true });
-fs.writeFileSync('public/data/dc.json', JSON.stringify(out));
+fs.writeFileSync('data/dc.json', JSON.stringify(out));
 console.log(`${out.buildings.length} buildings, ${out.roads.length} roads, ${out.trees.length / 3} trees, ${shops.length} shops`);
 for (const k of ['buildings', 'roads', 'parks', 'water', 'trees', 'shops']) console.log(k, (JSON.stringify(out[k]).length / 1024) | 0, 'KB');

@@ -1,6 +1,6 @@
 """Photographs real trees with Blender and makes light cut-out trees from the pictures.
 
-    pip install bpy pillow scipy && python tools/bake-trees.py        # writes public/data/trees.webp and trees.json
+    pip install bpy pillow scipy && python tools/bake-trees.py        # writes src/media/trees.webp and trees.json
 
 A street tree model has tens of thousands of leaves and the game shows thousands of trees. So each kind
 becomes two side views on four crossed cards, a view from above on two level cards, and a real trunk.
@@ -60,5 +60,5 @@ for n, (kind, (uid, skip, tint)) in enumerate(TREES.items()):
     a = atlas[int(tiles[0][1] * SIDE) * TILE:][:TILE, int(tiles[0][0] * SIDE) * TILE:][:, :TILE]; row = a[int(TILE * (1 - .1 * H / W))]; bark = row[row[:, 3] > .8][:, :3].mean(0) if (row[:, 3] > .8).any() else np.array((.35, .27, .2))
     low = a[::-1, :, 3].sum(1); crown = next((i for i in range(20, TILE) if low[i] > TILE * .22), TILE // 3) / TILE * W / H
     kinds.append({'kind': kind, 'tiles': tiles, 'wide': round(float(W / H), 3), 'stem': round(stem, 4), 'crown': round(float(crown), 3), 'bark': [round(float(x), 3) for x in bark / np.array(tint)]})
-Image.fromarray((atlas.clip(0, 1) * 255).astype(np.uint8)).save('public/data/trees.webp', quality=86, method=6, exact=True)
-json.dump({'side': SIDE, 'kinds': kinds}, open('public/data/trees.json', 'w'), separators=(',', ':')); print(kinds, os.path.getsize('public/data/trees.webp') // 1024, 'KB')
+Image.fromarray((atlas.clip(0, 1) * 255).astype(np.uint8)).save('src/media/trees.webp', quality=86, method=6, exact=True)
+json.dump({'side': SIDE, 'kinds': kinds}, open('data/trees.json', 'w'), separators=(',', ':')); print(kinds, os.path.getsize('src/media/trees.webp') // 1024, 'KB')

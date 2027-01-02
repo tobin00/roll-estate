@@ -8,11 +8,13 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
+    "check": "node tools/check-pack.mjs",
     "bake": "node tools/bake-city.mjs"
   },
   "dependencies": {
     "@fontsource/nunito-sans": "^6.0.2",
     "@fontsource/titan-one": "^6.0.1",
+    "fflate": "^0.8.4",
     "three": "^0.184.0"
   },
   "devDependencies": {

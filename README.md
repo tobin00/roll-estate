@@ -1,5 +1,7 @@
 # Roll Estate
 
+**Play it:** https://coziahr.com/projects/rollestate/
+
 Start as a 10 cm ball on a city pavement. Roll over anything smaller than you, get bigger, and finish by rolling up every landmark in town.
 
 - **Washington, DC:** 5,849 real buildings, ending with the Capitol, the White House, the Library of Congress, the Lincoln Memorial and the Washington Monument.
@@ -19,6 +21,14 @@ npm run dev      # play while you edit
 npm run build    # static files in dist/, which run from any folder on any web host
 ```
 
+## Publishing
+
+Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflows/deploy.yml`), with a key that can write only to that one folder. `tools/setup-deploy.sh` makes the key. It only needs to be run once.
+
+## Data files
+
+`data/*.json` is what the tools write. Before every build, `tools/pack.mjs` packs it into `src/packed/*.bin`: columns of numbers, each stored as the step from the one before, then gzipped. San Francisco goes from 8 MB to 1.3 MB. `npm run check` proves nothing is lost. `TEXT=1 npm run build` writes the same data as JSON, for hosts that will not serve binary files.
+
 ## How it works
 
 | File | What it does |
@@ -28,16 +38,19 @@ npm run build    # static files in dist/, which run from any folder on any web h
 | `src/ball.js` | The ball. Everything stuck to it shares one vertex buffer, so it is two draw calls at any size |
 | `src/items.js` | Scatters props around the ball, only in the sizes that matter right now, themed by the shops nearby |
 | `src/props.js` | Names and places for 193 baked models, a few built from simple shapes, and the trees |
-| `src/cities.js` | The cities, and where you can start in each. Add one here |
+| `src/cities.js` | The cities, and where you can start in each. Add one here, and in `public/share.php` |
 | `src/hills.js` | Ground with real heights, and streets and parks laid on it |
 | `src/light.js` | Sun, sky, shadows and haze, and the day that goes by as you grow. Every material is finished here. Three quality levels, chosen by frame rate |
 | `src/glow.js`, `src/puff.js` | Street lights, traffic seen from afar, birds; dust and confetti |
 | `src/crowd.js`, `src/traffic.js` | People and animals that stare, run and complain; cars that drive, honk and flee |
 | `src/jobs.js` | Side jobs. Add one with a line in the list at its top |
 | `src/card.js` | The share card |
+| `src/marks.js` | The Capitol and the Golden Gate Bridge, built from their real dimensions when the city loads |
+| `src/pack.js`, `src/data.js` | The binary file format, and loading it |
+| `public/share.php` | What a shared link shows: a page and a picture drawn from the numbers in the link |
 | `src/collection.js` | The screen that shows everything you have rolled up |
 | `src/audio.js` | Plays the music and sound effects, and keeps pickups in tune with the band |
-| `tools/bake-city.mjs` | Turns an OpenCities place into `public/data/dc.json` |
+| `tools/bake-city.mjs` | Turns an OpenCities place into `data/dc.json` |
 | `tools/bake-props.py` | Downloads models (NVIDIA SimReady, Objaverse, Microsoft Rocketbox) and shrinks them into one picture and one JSON of shapes. Pick models in the list at its top. Run `tools/fix-beetle.py` after it |
 | `tools/from-blender.py` | Reads .glb and .fbx files for it, and poses people mid-stride |
 | `tools/bake-trees.py` | Photographs real tree models and turns them into light cut-out cards |
@@ -50,9 +63,9 @@ npm run build    # static files in dist/, which run from any folder on any web h
 ## Credits and licenses
 
 - **Code:** MIT.
-- **City data** (`public/data/dc.json`): [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Map: [OpenCities](https://opencities.dev), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). It is a cropped and simplified version of the OpenCities map of Washington, DC, made by `tools/bake-city.mjs`, and also includes data from [DC GIS](https://opendata.dc.gov/) and DC Urban Forestry (CC BY 4.0), G. Edward Johnson (CC BY 4.0), the National Park Service and the USGS. The game shows this credit on screen: keep it there.
+- **City data** (`data/dc.json`): [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Map: [OpenCities](https://opencities.dev), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). It is a cropped and simplified version of the OpenCities map of Washington, DC, made by `tools/bake-city.mjs`, and also includes data from [DC GIS](https://opendata.dc.gov/) and DC Urban Forestry (CC BY 4.0), G. Edward Johnson (CC BY 4.0), the National Park Service and the USGS. The game shows this credit on screen: keep it there.
 - **San Francisco** (`sf.json`): ODbL, from OpenCities and OpenStreetMap, with houses and trees from [DataSF](https://data.sf.gov/) and heights from the USGS (both public domain). Full list in [credits.html](public/credits.html).
 - **Buildings** (`looks.json`, `walls.webp`): materials and roof colors from [DC GIS](https://opendata.dc.gov/) (CC BY 4.0), photos from Poly Haven and ambientCG (CC0).
 - **Sound** (`music.mp3`, `sounds.mp3`): original, played by the FluidR3 instruments (CC BY 3.0).
-- **Models** (`props.*`, `shapes.json` and `trees.*` in `public/data`): [NVIDIA SimReady](https://huggingface.co/datasets/nvidia/simready-assets) (CC BY 4.0), [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), and 39 models by Sketchfab artists (CC BY 4.0 or CC0). Every artist is listed in [credits.html](public/credits.html), which the game links to: keep that link.
+- **Models** (`props.*`, `shapes.json` and `trees.*` in `data` and `src/media`): [NVIDIA SimReady](https://huggingface.co/datasets/nvidia/simready-assets) (CC BY 4.0), [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), and 39 models by Sketchfab artists (CC BY 4.0 or CC0). Every artist is listed in [credits.html](public/credits.html), which the game links to: keep that link.
 - **Fonts:** Titan One and Nunito Sans, SIL Open Font License.

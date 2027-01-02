@@ -87,3 +87,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 @media (max-height: 560px) { #won .sign { width: min(560px, 100%); } .does { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } #won .does button, #won #again { margin: 0; font-size: 1rem; } }
 #job { margin: 8px 0 0; padding-top: 7px; border-top: 2px solid #1f2a4426; display: grid; grid-template-columns: 1fr auto; gap: 0 14px; } #job small { grid-column: 1 / -1; opacity: .65; } #job span { font-variant-numeric: tabular-nums; } #job.done { color: var(--leaf); } #wontime { opacity: .85; }
 @media (max-width: 640px) { #buttons { top: calc(max(14px, env(safe-area-inset-top)) + 184px); } #arrow { top: 246px; } #sign { padding-top: 262px; } #job { margin-top: 5px; padding-top: 4px; } }
+#card .quiet { background: #ffffff2b; color: var(--paper); font-size: .95rem; padding: 9px 14px 10px; }
+@media (min-aspect-ratio: 1/1) { #card > div { gap: 8px; } } @media (min-aspect-ratio: 1/1) and (max-height: 560px) { #card > div { width: 290px; grid-template-columns: 1fr 1fr; } #card p { grid-column: 1 / -1; } #card button { padding: 8px 8px 9px; font-size: .92rem; } }
+@media (max-aspect-ratio: 1/1) { #cardpic { max-height: calc(100% - 205px); } }
+#card #cardshut { grid-column: 1 / -1; }

@@ -1,14 +1,16 @@
 // Plays the music and sound effects that tools/make-sound.py makes.
 let ctx, out, tune, began = 0, info, clips, on = true;
 const LOUD = .8, BAND = .45;
-// Fetch early, so the band is ready by the time someone presses play. The game carries on without sound if this fails.
-const files = Promise.all([fetch('data/sound.json').then((r) => r.json()), ...['sounds', 'music'].map((f) => fetch(`data/${f}.mp3`).then((r) => r.arrayBuffer()))]).catch(() => null);
+// Fetched as soon as the city is in, so it never holds up the game but the band is ready by the time someone presses play. The game carries on without sound if this fails.
+import { mediaUrl } from './data.js';
+import sound from '../data/sound.json';
+let files; export const fetchAll = () => files ??= Promise.all([sound, ...['sounds', 'music'].map((f) => fetch(mediaUrl(`${f}.mp3`)).then((r) => r.arrayBuffer()))]).catch(() => null);
 
 export function start() {
   if (ctx) return ctx.resume();
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   out = ctx.createGain(); out.gain.value = on ? LOUD : 0; out.connect(ctx.destination); tune = ctx.createGain(); tune.gain.value = BAND; tune.connect(out);
-  files.then(async (got) => {
+  fetchAll().then(async (got) => {
     if (!got) return; const small = new OfflineAudioContext(2, 1, 24000), read = (b) => new Promise((ok, no) => small.decodeAudioData(b, ok, no)); // unpacked at 24 kHz, to save an iPad some memory
     clips = await read(got[1]); info = got[0]; const song = await read(got[2]), s = ctx.createBufferSource();
     s.buffer = song; s.loop = true; s.loopStart = info.start; s.loopEnd = info.end; s.connect(tune); began = ctx.currentTime + .05; s.start(began, info.start);
