@@ -14,7 +14,7 @@ import collections, io, json, math, os, re, subprocess, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
-from shapely.geometry import MultiPoint, Point, Polygon
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, box as rect
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -38,6 +38,38 @@ def ground(x, z):  # the same two triangles to a square that the game draws
     a, b, c, d = H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]
     return a + (b - a) * u + (d - b) * v if u > v else a + (d - c) * u + (c - a) * v
 
+# ---------- Canals ----------
+# "canals": 1.7 in places.json means the city is flat, and its water lies that far below the street, between quay walls. Everything a street or pier covers is dry, so bridges are simply land.
+DEEP = P.get('canals', 0); PAVED = 2.6; poly = lambda p: Polygon([(e, -n) for e, n, *_ in p]).buffer(0); parts = lambda g: [q for q in getattr(g, 'geoms', [g]) if isinstance(q, Polygon) and q.area > .5]
+if DEEP:
+    H[:] = 0; lakes = unary_union([poly(p) for p in M['water'] if len(p) > 2]).difference(unary_union([poly(p) for p in M['islands'] + M['piers'] if len(p) > 2]))
+    paved = unary_union([LineString([(e, -n) for e, n, *_ in r['line']]).buffer(r['width'] / 2 + PAVED + .15, cap_style='flat') for r in M['roads'] + M['decks'] if len(r['line']) > 1 and r['width'] >= 3])
+    WET = lakes.difference(paved).buffer(-1).buffer(1, join_style='mitre').simplify(.3); WET = unary_union([q for q in parts(WET) if q.area > 30]); WIDE = rect(BOX['x0'] - 6000, -BOX['n1'] - 6000, BOX['x1'] + 6000, -BOX['n0'] + 6000); afloat = STRtree(WETS := parts(WET))
+    def tiles(g, a, b, c, d, size):  # cut into squares, and further until no piece has a hole in it
+        for x in np.arange(a, c, size):
+            for z in np.arange(b, d, size):
+                for q in parts(g.intersection(rect(x, z, x + size, z + size))): yield from (tiles(q, x, z, x + size, z + size, size / 2) if q.interiors and size > 2 else [Polygon(q.exterior)])
+    step = lambda ps: (lambda q: [*q[0], *(v for a, b in zip(q, q[1:]) for v in (b[0] - a[0], b[1] - a[1]))])([(dm(x), dm(z)) for x, z in ps])
+    X0, Z0, X1, Z1 = BOX['x0'] - 400, -BOX['n1'] - 400, BOX['x1'] + 400, -BOX['n0'] + 400; near = rect(X0, Z0, X1, Z1)
+    LAND = [step(list(q.exterior.coords)[:-1]) for q in tiles(near.difference(WET), X0, Z0, X1, Z1, 200)] + [step(list(q.exterior.coords)[:-1]) for q in tiles(WIDE.difference(near), *WIDE.bounds, 800)]
+    POOLS = [step(list(q.exterior.coords)[:-1]) for q in tiles(WET, X0, Z0, X1, Z1, 200)]
+    # Quay walls run round the water. Where the wall stands out over what was water, far from any bank, it is the side of a bridge
+    bank = near.difference(lakes); far = lambda p: bank.distance(Point(p)); QUAYS = []
+    for q in WETS:
+        for hole, r in enumerate([q.exterior, *q.interiors]):  # with the water always on the left
+            r = list((r if r.is_ccw == (not hole) else r.reverse()).segmentize(3).coords)[:-1]; over = [far(p) > .6 for p in r]; n = len(r); k = next((i for i in range(n) if not over[i]), 0); r, over = r[k:] + r[:k + 1], over[k:] + over[:k + 1]; i = 0
+            while i < n:
+                j = i + 1
+                while j < n and over[j] == over[i]: j += 1
+                if over[i]: a, j = max(0, i - 1), min(j, n); run = r[a:j + 1]
+                else: run = r[i:j if j < n and over[j] and j - 1 > i else j + 1] if j < n else r[i:]
+                long = LineString(run).length if len(run) > 1 else 0; span = over[i] and max(far(p) for p in run) > 2 and 5 < long < 160; line = list(LineString(run).simplify(.25).coords) if long else []
+                if len(line) > 1: QUAYS.append([int(span), *step(line)])
+                i = j
+    parks = [q for p in M['parks'] if len(p) > 2 for g in parts(poly(p).difference(WET)) for q in (tiles(g, *g.bounds, 400) if g.interiors else [g])]
+    print(len(LAND), 'pieces of land,', len(POOLS), 'of water,', sum(q[0] for q in QUAYS), 'sides of bridges,', sum(len(q) // 2 for q in QUAYS), 'corners of quay')
+def sea(x, z): q = Point(x, z); return bool(DEEP) and any(WETS[i].contains(q) for i in afloat.query(q))
+
 # ---------- Roof colors ----------
 Z = 16; N = 2 ** Z  # about 1.7 m to a pixel
 def tile(x, z): la, lo = LAT - z / KN, LON + x / KX; return (lo + 180) / 360 * N, (1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * N
@@ -49,9 +81,11 @@ if US and not os.path.exists(f'{CACHE}/aerial.jpg'):
         for (x, y), im in ex.map(one, [(x, y) for x in range(ax, bx + 1) for y in range(ay, by + 1)]): sheet.paste(im, ((x - ax) * 256, (y - ay) * 256))
     sheet.save(f'{CACHE}/aerial.jpg', quality=92)
 Image.MAX_IMAGE_PIXELS = None; aerial = np.asarray(Image.open(f'{CACHE}/aerial.jpg')) if US else None
-def roof_color(s, key):
+def roof_color(s, key, pitched=False):
     grey = np.array([140, 136, 132.]) * (.85 + key % 7 * .05)
-    if aerial is None: return grey
+    if aerial is None:
+        if not P.get('roofs'): return grey
+        c = P['roofs']['pitched' if pitched else 'flat']; c = c[key * 7919 % 1013 % len(c)]; return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], float)
     s = s.buffer(-1) if s.buffer(-1).area > 12 else s; s = max(getattr(s, 'geoms', [s]), key=lambda g: g.area)
     pts = [((u - ax) * 256, (v - ay) * 256) for u, v in (tile(x, z) for x, z in s.exterior.coords)]; x0, y0 = int(min(p[0] for p in pts)), int(min(p[1] for p in pts)); x1, y1 = int(max(p[0] for p in pts)) + 2, int(max(p[1] for p in pts)) + 2
     if x0 < 0 or y0 < 0 or x1 > gw or y1 > gh: return grey
@@ -93,10 +127,27 @@ made = ['great-wheel', 'w12903132', 'w32965412']  # built in code: src/marks.js
 for b in M['bridges']: out.append({'id': b['id'], 'name': b['name'], 'y': 0, 'l': look(4, b.get('towerColor', '#a89b88'), (140, 136, 132))})
 for i, n, *_ in P['landmarks']:
     if i in made or not (i in by_id or i in [b['id'] for b in M['bridges']]): s = Point(by_id[i]['at'][0], -by_id[i]['at'][1]) if i in by_id else None; shape = f'data/models/{i}.json'; out.append({'id': i, 'name': n, 'y': dm(ground(s.x, s.y)) if s else 0, 'l': '1eceae25888480', **({'m': json.load(open(shape))} if os.path.exists(shape) else {})}); drop.add(i)
-tally = collections.Counter()
+def unblock(p, faces, glass='#39424a'):  # in some of those models bits of wall lie across the windows. Bring such panes out in front
+    G = [(f[0], np.array(f[2:]).reshape(-1, 3)) for f in faces]; W = np.concatenate([p[g] for c, g in G if c != glass]); out = p.copy(); far = np.zeros(len(p))
+    e1, e2 = W[:, 1] - W[:, 0], W[:, 2] - W[:, 0]; cn = np.cross(e1, e2); cn /= np.linalg.norm(cn, axis=1)[:, None] + 1e-9; d00, d01, d11 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); D = d00 * d11 - d01 ** 2 + 1e-12
+    for t in (t for c, g in G if c == glass for t in g):
+        x = p[t].mean(0); n = np.cross(p[t][1] - p[t][0], p[t][2] - p[t][0]); n /= np.linalg.norm(n) + 1e-9
+        if abs(n[1]) > .3: continue
+        k = cn @ n; s = ((W[:, 0] - x) * cn).sum(1) / np.where(np.abs(k) > .9, k, 1e9); h = x + n * s[:, None] - W[:, 0]; a, b = (h * e1).sum(1), (h * e2).sum(1); v, w = (d11 * a - d01 * b) / D, (d00 * b - d01 * a) / D
+        hit = s[(np.abs(k) > .9) & (np.abs(s) < 1.2) & (v > .001) & (w > .001) & (v + w < .999)]
+        if len(hit): z = hit[np.argmax(np.abs(hit))]; go = z + np.sign(z) * .16; near = [q for q in range(max(0, t.min() - 4), min(len(p), t.max() + 5)) if abs((p[q] - x) @ n) < .02 and np.linalg.norm(p[q] - x) < 4]; near = [q for q in {*near, *t} if far[q] < abs(go)]; out[near] = p[near] + n * go; far[near] = abs(go)
+    return out
+tally = collections.Counter(); painted = {m['id']: m for m in M['models'] if m['id'] in names}  # landmarks OpenCities has drawn in full color, windows and all
 for n, b in enumerate(M['buildings']):
     id = b.get('id'); nm = names.get(id) or b.get('name')
     if id in drop: continue
+    if b.get('mesh') and id in painted:
+        m = painted[id]; p = np.cumsum(np.array(m['corners'], float).reshape(-1, 3), 0) / 10 * [1, 1, -1] + [m['at'][0], 0, -m['at'][1]]; p[:, 1] += max(b['mesh']['positions'][2::3]) - min(b['mesh']['positions'][2::3]) - p[:, 1].max(); y = ground(m['at'][0], -m['at'][1]); ms = []; shown = unblock(p, m['faces']); mid = (p.min(0) + p.max(0)) / 2; most = max(m['faces'], key=len)[0]
+        for color, _, *ix in m['faces']:
+            use, inv = np.unique(np.array(ix), return_inverse=True); q = (shown if color == '#39424a' else p)[use]
+            q[:, 1] = np.maximum(q[:, 1], -1); q, inv2 = np.unique(np.round(q * 10).astype(int), axis=0, return_inverse=True); f = inv2.ravel()[inv.ravel()].reshape(-1, 3); f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+            if len(f): ms.append([q.ravel().tolist(), f.ravel().tolist(), *([color] if color != most else [])])  # the main walls get a real brick or stone surface
+        out.append({'id': id, 'name': nm, 'y': dm(y), 'm': ms, 'l': look(dress(nm, b['height'], 900, n)[0], most, (140, 136, 132))}); tally['landmarks'] += 1; continue
     if b.get('mesh'):
         p = np.array(b['mesh']['positions']).reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]; low = p[:, 1].min(); mx, mz = p[:, 0].mean(), p[:, 2].mean(); y = ground(mx, mz) - .4; p[:, 1] += -low + .4
         if p[:, 1].max() < 4: continue  # paving and benches
@@ -106,12 +157,14 @@ for n, b in enumerate(M['buildings']):
     if not ps: continue
     s = unary_union([t for _, t in ps]); one = max(getattr(s, 'geoms', [s]), key=lambda g: g.area)
     if s.area < 22 or b['height'] < 2.4: tally['tiny'] += 1; continue
-    lo, mean = seat(one); y = lo - .4; k, c = dress(nm, b['height'], s.area, n); blocks = []; house = P.get('pitched') and len(ps) == 1 and s.area < 260 and b['height'] < 12.5 and KINDS[k] == 'siding'
+    lo, mean = seat(one); c0 = one.representative_point(); y = (-DEEP - .2 if sea(c0.x, c0.y) else lo - (.05 if DEEP else .4)); k, c = dress(nm, b['height'], s.area, n); blocks = []; boat = y < -1; mean = y + .2 if boat else mean; house = P.get('pitched') and len(ps) == 1 and s.area < 260 and b['height'] < 12.5 and KINDS[k] == 'siding'; old = P.get('roofs') and not boat and len(ps) == 1 and 30 < s.area < 300 and 6 < b['height'] < 21 and n % 10 < 8
+    if boat: k, c = KINDS.index('siding'), ['#3f5a4c', '#2f3c4d', '#6b3a32', '#d9d4c6', '#5a4a3c', '#7d8c8f', '#a98a4e'][n % 7]
     for q, t in ps:
         up = mean - y; roof = ROOFS.index(q.get('roof') or 'flat'); rise = q.get('roofHeight') or 0; top = q['top'] + up
+        if old and not roof and len(simple(t, .8)) == 4: roof, rise, top = 3, min(3.4, 1.4 + math.sqrt(t.area) * .14), top + 1.2
         if house and not roof: roof, rise, top = 3, 2.1 + n % 5 * .25, top + .9
         blocks.append([dm(0 if q['bottom'] <= 0 else q['bottom'] + up), dm(top), roof, dm(rise), q.get('color') or 0, 0, *steps(simple(t, .8 if s.area < 400 and len(ps) == 1 else .35))])
-    out.append({**({'id': id} if id in names else {}), **({'name': nm} if nm else {}), 'y': dm(y), 'b': blocks, 'l': look(k, c, roof_color(one, n))}); tally[KINDS[k]] += 1
+    out.append({**({'id': id} if id in names else {}), **({'name': nm} if nm else {}), 'y': dm(y), 'b': blocks, 'l': look(k, c, roof_color(one, n, any(q[2] in (1, 3, 5) for q in blocks)))}); tally['houseboat' if boat else KINDS[k]] += 1
 
 # ---------- Streets ----------
 SHORT = {'Street': 'St', 'Avenue': 'Ave', 'Place': 'Pl', 'Drive': 'Dr', 'Road': 'Rd', 'Boulevard': 'Blvd', 'Court': 'Ct', 'Square': 'Sq', 'Parkway': 'Pkwy', 'Terrace': 'Ter', 'Alley': 'Aly', 'Lane': 'Ln', 'Highway': 'Hwy'}
@@ -152,7 +205,8 @@ wet = STRtree(W := [Polygon([(e, -n) for e, n in p]).buffer(0) for p in M['water
 def water(x, z): q = Point(x, z); return ground(x, z) < .9 or (any(W[i].contains(q) for i in wet.query(q)) and not any(d.contains(q) for d in dry))
 roads = [[dm(r['width']), *ring(r['line'])] for r in M['roads']]
 for r in M['decks']:
-    if r['width'] < 7: continue
+    if DEEP and r['width'] >= 3: roads.append([dm(r['width']), *ring(r['line'])])
+    if DEEP or r['width'] < 7: continue
     run = []
     for e, n, *_ in r['line'] + [(None, None)]:
         if e is not None and not water(e, -n): run.append((e, n)); continue
@@ -164,9 +218,9 @@ trees, kinds, green = [], '', P.get('evergreen', 0)
 for e, n, h in M['trees']: key = int(e * 7 + n * 13) % 100; trees += [dm(e), dm(-n), dm(h)]; kinds += 'y' if key < green * 100 and h > 8 else 'c' if key > 96 else 'g'
 shops = sorted({s[2] for s in M['shops']}); link = lambda u, t: f'<a href="{u}" target="_blank" rel="noopener">{t}</a>'
 city = {'steps': 1, 'credit': f'Map: {link("https://opencities.dev", "OpenCities")}, {link("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors")}, {"USGS and " if US else ""}{link("credits.html", "others")}, data under the {link("https://opendatacommons.org/licenses/odbl/1-0/", "ODbL")}', 'box': [BOX['x0'], -BOX['n1'], BOX['x1'], -BOX['n0']],
-    'hills': {'x': BOX['x0'], 'z': -BOX['n1'], 'cell': CELL, 'nx': M['nx'], 'nz': M['nz'], 'h': [dm(v) for v in M['high']]},
-    'landmarks': [{'id': i, 'name': n, **({'size': z[0]} if z else {})} for i, n, *z in P['landmarks']], 'buildings': out, 'roads': roads, 'parks': [ring(p) for p in M['parks']], 'water': [ring(p) for p in M['water']], 'islands': [ring(p) for p in M['islands']],
-    'land': [ring(p) for p in M['land']], 'piers': [ring(p) for p in M['piers']], 'trees': trees, 'treeKinds': kinds, 'corners': corners, 'streets': NAMES, 'hoods': [[round(x), round(z), n] for x, z, n in hoods if inside(x, z, 900)], 'shopKinds': shops, 'shops': [v for e, n, k in M['shops'] for v in (dm(e), dm(-n), shops.index(k))],
+    **({'canals': {'deep': dm(DEEP), 'land': LAND, 'pools': POOLS, 'quays': QUAYS}} if DEEP else {}), 'hills': None if DEEP else {'x': BOX['x0'], 'z': -BOX['n1'], 'cell': CELL, 'nx': M['nx'], 'nz': M['nz'], 'h': [dm(v) for v in M['high']]},
+    'landmarks': [{'id': i, 'name': n, **({'size': z[0]} if z else {})} for i, n, *z in P['landmarks']], 'buildings': out, 'roads': roads, 'parks': [flat(list(q.exterior.coords)[:-1]) for q in parks] if DEEP else [ring(p) for p in M['parks']], 'water': [] if DEEP else [ring(p) for p in M['water']], 'islands': [] if DEEP else [ring(p) for p in M['islands']],
+    'land': [ring(p) for p in M['land']], 'piers': [] if DEEP else [ring(p) for p in M['piers']], 'trees': trees, 'treeKinds': kinds, 'corners': corners, 'streets': NAMES, 'hoods': [[round(x), round(z), n] for x, z, n in hoods if inside(x, z, 900)], 'shopKinds': shops, 'shops': [v for e, n, k in M['shops'] for v in (dm(e), dm(-n), shops.index(k))],
     'bridges': {b['id']: {'towers': [[round(t['at'][0], 1), round(-t['at'][1], 1), t['top']] for t in b['towers']], 'ends': [[round(e, 1), round(-n, 1)] for e, n in b.get('ends') or []], **{k: b[k] for k in ('type', 'deck', 'width', 'color', 'towerColor', 'towerWidth', 'legs', 'legThickness', 'crossbars', 'cables') if k in b}} for b in M['bridges']}}
 missing = [n for i, n, *_ in P['landmarks'] if i not in {b.get('id') for b in out}]
 if missing: sys.exit(f'No building found for: {missing}')

@@ -25,6 +25,14 @@ export const CITIES = {
       ['Pioneer Square', 'Old brick, near the ferries', 615, 889], ['Queen Anne', 'The view from Kerry Park', -1261, -2223],
     ],
   },
+  amsterdam: {
+    name: 'Amsterdam', short: 'Amsterdam', note: 'Canals, gables and ten thousand bicycles', file: 'amsterdam', far: 4600, ridge: 0, house: 'Canal House', gables: 1900, more: { bicycle: 9, rowboat: 2.2, seagull: 1.6, mallard: 2, yacht: .1, sailboat: .5, offroad: .1, pickup: .1, suv: .3, clogs: 3 },
+    view: { mark: 1, away: 250, up: 95, look: 34 },
+    starts: [
+      ['Dam Square', 'Pigeons, in front of the Royal Palace', 95, 22], ['Prinsengracht', 'On the canal, by the Westerkerk', -571, -233], ['Museumplein', 'Behind the Rijksmuseum', -680, 1623],
+      ['De Pijp', 'Market stalls and brown cafés', 20, 1900], ['Plantage', 'Leafy streets and a windmill nearby', 1414, 700],
+    ],
+  },
   newyork: {
     name: 'New York City', short: 'New York', note: 'Taxis, brownstones and a great deal of up', file: 'newyork', far: 6500, ridge: .25, house: 'Brownstone',
     view: { mark: 4, away: 760, up: 330, look: 190 },

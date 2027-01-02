@@ -19,13 +19,13 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) high.push(+Math.max(0,
 
 const scene = read('scene.json'), at = (o) => city.toMeters(o), [ox, on] = at(read('place.json').center);
 const piers = (scene.piers ?? []).map((p) => { const out = []; for (let i = 0; i < p.length; i += 2) out.push([ox + p[i] / 2, on + p[i + 1] / 2]); return out; });
-const signs = read('signs.json'), street = read('street.json');
+const signs = fs.existsSync(src + 'signs.json') ? read('signs.json') : { names: [], corners: [] }, street = read('street.json');
 const models = list('models').map((m) => ({ id: m.building ?? m.id, file: m.id, name: m.name, at: at(m.at), corners: m.corners, faces: m.faces })).filter((m) => inside(m.at));
 const bridges = list('bridges').filter((b) => b.towers?.length).map((b) => ({ ...b, towers: b.towers.map((t) => ({ ...t, at: at(t.at) })), ends: b.ends?.map(at) })).filter((b) => b.towers.every((t) => inside(t.at)));
 fs.writeFileSync(OUT, JSON.stringify({
   start: START, box: BOX, cell: CELL, nx, nz, high, scale: [at([START[0], START[1] + .01])[0] * 100, at([START[0] + .01, START[1]])[1] * 100], credit: city.credit.html,
   buildings: city.buildings.filter((b) => inside(b.center)).map((b) => ({ id: b.id, name: b.name, use: b.use, height: b.height, at: b.center, blocks: b.blocks, mesh: b.mesh && { positions: [...b.mesh.positions], indices: [...b.mesh.indices] } })),
-  models, bridges, piers: piers.filter(touches), roads: city.roads.filter((r) => touches(r.line)), decks: city.bridges.filter((r) => touches(r.line)), parks: city.parks.filter(touches), water: city.water.filter(touches), islands: city.islands.filter(touches), land: city.land.filter(touches),
+  models, bridges, piers: piers.filter(touches), roads: city.roads.filter((r) => touches(r.line)), decks: city.bridges.filter((r) => touches(r.line)), parks: city.parks.filter(touches), water: city.water.filter(touches), islands: city.islands.filter(touches), land: (city.land ?? []).filter(touches),
   trees: city.trees.filter((t) => inside(t.center)).map((t) => [...t.center, t.height]), names: signs.names.map((n) => (Array.isArray(n) ? n[0] : n)),
   corners: signs.corners.map(([lat, lon, a, , b]) => [...at([lat, lon]), a, b]).filter((c) => inside(c)), shops: street.shops.map((s) => [...at(s.at), s.kind]).filter((s) => s[2] && inside(s)),
 }));

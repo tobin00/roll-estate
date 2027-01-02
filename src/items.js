@@ -15,8 +15,8 @@ function rng(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.
 export class Items {
   constructor(city, mat, leafy, types, trees) {
     this.city = city; this.group = new THREE.Group(); this.bands = []; this.time = 0; this.live = 0;
-    this.types = types.filter((t) => !t.only || t.only.includes(city.plan.file)); for (const t of this.types) t.name = t.names?.[city.plan.file] ?? t.plain; const { hills } = city, sl = { x: 0, y: 0 };
-    this.sit = hills ? (o) => { o.y = city.ground(o.px, o.pz); hills.slope(o.px, o.pz, o.t.r, sl); o.sx = sl.x; o.sz = sl.y; } : (o) => { o.y = o.sx = o.sz = 0; };
+    this.types = types.filter((t) => (!t.only || t.only.includes(city.plan.file)) && !t.not?.includes(city.plan.file)); for (const t of this.types) t.name = t.names?.[city.plan.file] ?? t.plain; const { hills } = city, sl = { x: 0, y: 0 };
+    this.sit = hills ? (o) => { o.y = city.ground(o.px, o.pz); hills.slope(o.px, o.pz, o.t.r, sl); o.sx = sl.x; o.sz = sl.y; } : (o) => { o.y = city.ground(o.px, o.pz); o.sx = o.sz = 0; };
     for (const t of this.types) {
       const i = Math.floor(Math.log(t.size / SMALLEST) / Math.log(RATIO));
       (this.bands[i] ??= { i, size: SMALLEST * RATIO ** (i + .5), types: [], cells: new Map(), taken: new Map(), ci: 1e9, cj: 1e9 }).types.push(t);
@@ -46,7 +46,7 @@ export class Items {
     const wet = city.inWater(cx, cz);
     const shops = band.size < 1.2 ? this.shopGrid.get(key(Math.floor(cx / 30), Math.floor(cz / 30))) : null;
     let sum = 0; const w = band.types.map((t) => {
-      let n = t.n; if (t.where === 'park') n *= park ? 2.5 : band.size < .3 ? .15 : 0; if (t.where === 'road' && park) n = 0; if ((t.where === 'water') !== wet) n = 0;
+      let n = t.n * (city.plan.more?.[t.key] ?? 1); if (t.where === 'park') n *= park ? 2.5 : band.size < .3 ? .15 : 0; if (t.where === 'road' && park) n = 0; if ((t.where === 'water') !== wet) n = 0;
       if (t.shop.length) n *= shops?.some((k) => t.shop.includes(k)) ? 9 : .45; return (sum += n);
     });
     if (!sum) return out;

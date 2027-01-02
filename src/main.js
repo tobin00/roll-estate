@@ -54,7 +54,7 @@ const KEY = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l'
 addEventListener('keydown', (e) => {
   if (!$('pick').hidden) { if (e.code === 'Escape' || (e.code === 'KeyP' && state === 'pause')) $('back').click(); return; } // a menu is up: Escape goes back a step
   if (e.code === 'Space') { if (state === 'play') { e.preventDefault(); dash(); } }
-  else if (e.code === 'KeyT') { if (state === 'play') tow(); }
+  else if (e.code === 'KeyR' || e.code === 'KeyT') { if (state === 'play') tow(); }
   else if (!$('card').hidden) { if (e.code === 'Escape') card.hide(); }
   else if (e.code === 'KeyC' || (e.code === 'Escape' && state === 'bag')) { if (state === 'play' || state === 'pause' || state === 'bag') collection(); }
   else if (e.code === 'Escape' || e.code === 'KeyP') pause();
@@ -203,7 +203,7 @@ function view(dt, snap) {
   let need = .36 + .2 * ramp(2, 4.5, d) * (1 - ramp(14, 30, d)); // higher at tree size, to see over them
   const bx = Math.sin(yaw), bz = Math.cos(yaw);
   for (let i = 1; i <= 8; i++) { const s = camDist * i / 8, b = city.buildingAt(ball.pos.x + bx * s, ball.pos.z + bz * s, d * .06); const over = (b ? above(b) : 0) + d * .15 - d * .5; if (b) need = Math.max(need, Math.min(.95, Math.atan2(over, s) + .04));
-    if (city.hills) need = Math.max(need, Math.min(1.1, Math.atan2(city.ground(ball.pos.x + bx * s, ball.pos.z + bz * s) - ball.base - d * .2, s) + .05)); }
+    if (city.uneven) need = Math.max(need, Math.min(1.1, Math.atan2(city.ground(ball.pos.x + bx * s, ball.pos.z + bz * s) - ball.base - d * .2, s) + .05)); }
   camPitch += (need - camPitch) * (snap ? 1 : 1 - Math.exp(-dt * (need > camPitch ? 7 : 2)));
   aim.set(ball.pos.x, ball.base + d * .62, ball.pos.z); eye.set(bx * Math.cos(camPitch), Math.sin(camPitch), bz * Math.cos(camPitch)).multiplyScalar(camDist).add(aim);
   camera.position.copy(eye); see.value.set(ball.pos.x, ball.pos.y, ball.pos.z, d / 2); camera.lookAt(aim);
@@ -237,7 +237,7 @@ function where(dt) {
   if ((whereT -= dt) > 0) return; whereT = .5; const { x, z } = ball.pos;
   const close = (list) => { let best = 1e18, r; for (const o of list) { const d = (o[0] - x) ** 2 + (o[1] - z) ** 2; if (d < best) { best = d; r = o; } } return r; };
   const c = close(city.corners), s = `${close(city.hoods)[2]}|${corner(city.streets[c[2]], city.streets[c[3]])}`; if (s === here) return;
-  here = s; const [hood, streets] = s.split('|'), el = $('where'); el.firstElementChild.textContent = hood; el.lastElementChild.textContent = streets;
+  here = s; const [hood, streets] = s.split('|'), el = $('where'); if (el.firstElementChild.textContent !== hood) { el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); } el.firstElementChild.textContent = hood; el.lastElementChild.textContent = streets;
 }
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -294,7 +294,7 @@ function frame(now) {
   }
   // Frame rate readout, and resolution that gives way when the device is struggling.
   frames++; acc += raw; if (acc > 1) {
-    const fps = frames / acc; $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
+    const fps = frames / acc; if (bot || params.has('fps')) $('fps').value = `${Math.round(fps)} fps  ${(cpu / frames).toFixed(1)} ms\n${renderer.info.render.calls} calls  ${Math.round(renderer.info.render.triangles / 1000)}k tris\n${ratio.toFixed(2)}x`;
     if (state === 'play' && document.visibilityState === 'visible' && !params.has('fixed')) { slow = fps < 45 ? slow + 1 : fps > 57 ? Math.max(-6, slow - 1) : 0; if (slow >= 2 && (ratio > .7 || light.quality.level)) { const q = light.quality; if (q.level !== 1) ratio = Math.max(.7, ratio - .2); q.level = Math.max(0, q.level - 1); slow = 0; fit(); if (q.level === 0) items.treeCap = 2500; keep(); } else if (slow <= -6 && (ratio < cap || light.quality.level < 2) && !fit.once) { if (light.quality.level < 2) { light.quality.level++; light.redraw(); } else ratio = Math.min(cap, ratio + .1); slow = 0; fit(); keep(); } }
     if (slow >= 1) fit.once = true; frames = 0; acc = 0; cpu = 0;
   }
@@ -304,12 +304,14 @@ function pause() {
 }
 function resume() { $('pick').hidden = true; $('hud').hidden = false; state = 'play'; audio.pause(false); document.activeElement?.blur(); }
 // The pause menu. The ball is safe until a new starting spot is chosen, so there is nothing to confirm on the way
+const phone = matchMedia('(max-width: 640px), (max-height: 560px)'); // as in style.css. There, the menu also holds what has no room on screen
 function menu() {
-  choices('Taking a breather', [['Roll on', `${say(ball.d)} wide, with ${owned()} of ${city.landmarks.length} landmarks`, resume], ['Your collection', `${bag.count()} kinds of thing so far, and sharing`, collection],
-    ['Start over', `A fresh ball in ${city.plan.short}`, () => pickSpot(city.plan.file, menu)], ['Quit and pick another city', `${cityKeys.length} to choose from`, pickCity]], resume, 'Roll on');
+  const extra = phone.matches ? [['Reset', 'Stuck? Jump to the nearest street', () => { resume(); tow(); }], [muted() ? 'Sound on' : 'Sound off', muted() ? 'Bring back the band' : 'Hush', () => { $('mute').click(); menu(); }]] : [];
+  choices('Taking a breather', [['Roll on', `${say(ball.d)} wide, with ${owned()} of ${city.landmarks.length} landmarks`, resume], ...extra, ['Your collection', `${bag.count()} kinds of thing so far, and sharing`, collection],
+    ['Start over', `A fresh ball in ${city.plan.short}`, () => pickSpot(city.plan.file, menu)], ['Quit and pick another city', `${cityKeys.length} to choose from`, pickCity]], resume, 'Roll on'); if (phone.matches) { $('goals').replaceChildren(...[...$('marks').querySelector('ol').children].map((li) => li.cloneNode(true))); $('goals').hidden = false; }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
-$('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow(); }; $('mute').onclick = (e) => e.currentTarget.classList.toggle('off', !audio.toggle()); $('dash').addEventListener('pointerdown', dash);
+$('pause').onclick = pause; $('tow').onclick = () => { if (state === 'play') tow(); }; const muted = () => $('mute').classList.contains('off'); $('mute').onclick = (e) => e.currentTarget.classList.toggle('off', !audio.toggle()); $('dash').addEventListener('pointerdown', dash);
 
 // The collection: a pause with something to look at.
 let before = 'play';
@@ -349,7 +351,7 @@ async function visit(key, fresh) { // put a city on screen, in place of the last
   $('town').textContent = c.plan.name; $('credit').innerHTML = `${c.credit}. Models: NVIDIA SimReady, Microsoft Rocketbox and Sketchfab artists. <a href="credits.html" target="_blank" rel="noopener">All credits</a>`;
 }
 function choices(title, list, back, leave = 'Back') { // list: [name, note, what to do]
-  $('title').hidden = true; $('won').hidden = true; $('pick').hidden = false; $('pick').firstElementChild.scrollTop = 0; $('back').textContent = leave; $('back').hidden = leave === 'Roll on'; $('picking').textContent = title; $('back').onclick = back;
+  $('title').hidden = true; $('won').hidden = true; $('pick').hidden = false; $('pick').firstElementChild.scrollTop = 0; $('back').textContent = leave; $('back').hidden = leave === 'Roll on'; $('picking').textContent = title; $('goals').hidden = true; $('back').onclick = back;
   $('choices').replaceChildren(...list.map(([name, note, go]) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = name; s.textContent = note; b.append(n, s); b.onclick = () => go(b); return b; })); $('choices').firstElementChild.focus({ preventScroll: true });
 }
 let coming = null; // the city on its way, if one was picked on the title screen. In the middle of a game nothing is fetched until the starting spot is picked, as the old city is still in play

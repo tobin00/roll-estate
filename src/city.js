@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { feel } from './props.js';
 import { makeHills } from './hills.js';
+import { quays, gables } from './canal.js';
 import { finish, WORLD_NORMAL } from './light.js';
 import { STRIDE } from './crowd.js';
 import { nightLife } from './glow.js';
@@ -29,14 +30,14 @@ export const gap = { value: 8e-4 }; // how much nearer each layer of ground is d
 function groundMaterial(land, kerb) { // kerb: how wide the pavement is
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { kerb: { value: kerb }, gap, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
+    Object.assign(s.uniforms, { kerb: { value: kerb }, lawn: { value: land === '#8a7f74' ? .13 : 0 }, gap, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; uniform float gap; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; const float LAYER[8] = float[8](1., 2., 3., 4., 2., 4., 5., 6.);')
       .replace('#include <project_vertex>', `#include <project_vertex>
         bool web = tone.w < 0.; vec3 away = web ? vec3(position.x, position.y - cameraPosition.y, position.z) : position - cameraPosition; vP = web ? cameraPosition.xz + position.xz : position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x); vHalf = tone.w;
         // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen. The plain under everything is a touch further.
         // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
         mvPosition = vec4(mat3(viewMatrix) * away * (web ? 1.004 : 1. - LAYER[int(vKind + .5)] * gap), 1.); gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; uniform float kerb; uniform sampler2DArray photos; uniform vec3 tones[8];');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; uniform float kerb, lawn; uniform sampler2DArray photos; uniform vec3 tones[8];');
     finish(s, `
       int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vRay.x) + fwidth(vRay.z);
       if (kind == 2) { // water: ripples that tip the sky's reflection about
@@ -50,7 +51,7 @@ function groundMaterial(land, kerb) { // kerb: how wide the pavement is
         if (fine > 0.) g *= mix(vec3(1.), texture(photos, vec3(p * 5.3 + .2, layer)).rgb * 2., fine * .8);
         g *= mix(vec3(1.), g2, road ? .35 : .5); base *= g * g; float n = texture2D(uNoise, vP * .019).r + texture2D(uNoise, vP * .0043).g; base *= 1. + (n - 1.) * (grass ? .5 : .16); if (grass) base.r *= 1. + (n - 1.) * .5;
         if (kind == 0 && !grass) { // the ground between buildings: worn concrete, with yards gone green
-          float soft = .3 * smoothstep(.04, .5, w), k = smoothstep(.5 - soft, .6 + soft, texture2D(uNoise, vP * .0127).b + (texture2D(uNoise, vP * .11).a - .5) * .25); vec3 lawn = texture(photos, vec3(vP / 2.2, 13.)).rgb * 2.; base = mix(base, tones[1] * lawn * mix(vec3(1.), lawn, .6) * 1.1, k); }
+          float soft = .3 * smoothstep(.04, .5, w), k = smoothstep(.5 + lawn - soft, .6 + lawn + soft, texture2D(uNoise, vP * .0127).b + (texture2D(uNoise, vP * .11).a - .5) * .25); vec3 lawn = texture(photos, vec3(vP / 2.2, 13.)).rgb * 2.; base = mix(base, tones[1] * lawn * mix(vec3(1.), lawn, .6) * 1.1, k); }
         float h = dot(g, vec3(.333)) * (grass ? .02 : .004); vec2 shineOf = vec2(0.);
         float e = vHalf - abs(vLane.x);
         if (kind == 5) { float in_ = kerb - e; if (in_ > -.3) base = mix(base, vec3(.52, .5, .47), smoothstep(-.3 - w, -.3 + w, in_) * .8); } // the kerb stone
@@ -260,7 +261,10 @@ function addBlock(ch, k, wallCol, roofCol, windows, front = -1) {
     ch.tris(a, b, c, a, c, d); u += l; if (i === front) wallCol.kind -= 12;
   }
   const [bx0, bz0, bx1, bz1] = bounds(p), cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2;
-  if (roof === 1 || roof === 3) { // pointed, and gables simplified to a hip
+  if (roof === 3 && n === 4) { // a true gable, its ridge along the longer way
+    const P = (i) => [p[(i % 4) * 2], p[(i % 4) * 2 + 1]], side = (i) => Math.hypot(P(i + 1)[0] - P(i)[0], P(i + 1)[1] - P(i)[1]), s = side(0) + side(2) < side(1) + side(3) ? 0 : 1, [A, B, C, D] = [P(s), P(s + 1), P(s + 2), P(s + 3)], E = [(A[0] + B[0]) / 2, top, (A[1] + B[1]) / 2], F = [(C[0] + D[0]) / 2, top, (C[1] + D[1]) / 2], at = (q) => [q[0], eave, q[1]];
+    ch.tri(at(A), at(B), E, wallCol); ch.tri(at(C), at(D), F, wallCol); ch.tri(at(B), at(C), F, roofCol); ch.tri(at(B), F, E, roofCol); ch.tri(at(D), at(A), E, roofCol); ch.tri(at(D), E, F, roofCol);
+  } else if (roof === 1 || roof === 3) { // pointed, and gables simplified to a hip
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; ch.tri([p[i * 2], eave, p[i * 2 + 1]], [p[j * 2], eave, p[j * 2 + 1]], [cx, top, cz], roofCol); }
   } else if (roof === 2) {
     const ring = (t) => { const s = Math.cos(t * Math.PI / 2), y = eave + (top - eave) * Math.sin(t * Math.PI / 2); return (i) => [cx + (p[i * 2] - cx) * s, y, cz + (p[i * 2 + 1] - cz) * s]; };
@@ -320,15 +324,20 @@ export async function loadCity(plan, onProgress) {
   // Ground
   const roads = raw.roads.map(([w, ...p]) => ({ w: w / 10, p: sc(p) }));
   const parks = raw.parks.map(sc).map((p) => ({ p, b: bounds(p) })), islands = raw.islands.map(sc).map((p) => ({ p, b: bounds(p) })), water = raw.water.map(sc).map((p) => ({ p, b: bounds(p) }));
+  const canals = raw.canals, unroll = (q) => { const p = []; for (let i = 0, x = 0, z = 0; i < q.length; i += 2) p.push((x += q[i]) / 10, (z += q[i + 1]) / 10); return p; }, deep = (canals?.deep ?? 0) / 10; if (canals) for (const q of canals.pools) { const p = unroll(q); water.push({ p, b: bounds(p) }); } // sunken water, in pieces
   const hills = raw.hills && makeHills(raw.hills), [bx, bz, ex, ez] = raw.box, paint = hills ?? makeHills({ x: bx - 200, z: bz - 200, cell: 32, nx: Math.ceil((ex - bx + 400) / 32) + 1, nz: Math.ceil((ez - bz + 400) / 32) + 1 });
-  const floor = groundMaterial(hills ? '#827c70' : '#68753f', hills ? 2.6 : 3.2), under = new THREE.Mesh(plain(hills ? -.15 : 0, hills ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
-  if (hills) paint.area(raw.land.map(sc), 0);
-  paint.area(parks.map((o) => o.p), 1); paint.area(water.map((o) => o.p), 2); paint.area(islands.map((o) => o.p), 3); if (hills) paint.area(raw.piers.map(sc), 4);
+  const floor = groundMaterial(hills ? '#827c70' : canals ? '#8a7f74' : '#68753f', hills || canals ? 2.6 : 3.2), under = new THREE.Mesh(plain(canals ? -deep : hills ? -.15 : 0, hills || canals ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
+  if (hills) paint.area(raw.land.map(sc), 0); if (canals) paint.area(canals.land.map(unroll), 0);
+  paint.area(parks.map((o) => o.p), 1); if (!canals) paint.area(water.map((o) => o.p), 2); paint.area(islands.map((o) => o.p), 3); if (hills) paint.area(raw.piers.map(sc), 4);
   onProgress?.(.55); await new Promise((r) => setTimeout(r));
-  for (const [extra, kind] of [[hills ? 2.6 : 3.2, 5], [0, 6]]) paint.strip(strips(roads, extra), kind);
+  for (const [extra, kind] of [[hills || canals ? 2.6 : 3.2, 5], [0, 6]]) paint.strip(strips(roads, extra), kind);
   paint.strip(crossings(roads), 7);
   group.add(...paint.meshes(floor));
-  const ground = hills?.ground ?? (() => 0);
+  const near1 = new Map(); for (const o of water) for (let i = Math.floor(o.b[0] / 100); i <= Math.floor(o.b[2] / 100); i++) for (let j = Math.floor(o.b[1] / 100); j <= Math.floor(o.b[3] / 100); j++) { const k = key(i, j), a = near1.get(k); a ? a.push(o) : near1.set(k, [o]); }
+  const inLake = (x, z) => !!near1.get(key(Math.floor(x / 100), Math.floor(z / 100)))?.some((o) => x > o.b[0] && x < o.b[2] && z > o.b[1] && z < o.b[3] && inPoly(o.p, x, z));
+  const ground = hills?.ground ?? (canals ? (x, z) => (inLake(x, z) ? -deep : 0) : () => 0);
+  // A ball going over the edge of a quay sinks as far as it is out over the water, so it rolls in and out of the canal without a jolt
+  const rest = hills?.rest ?? (canals ? (x, z, r) => { let n = inLake(x, z) ? 1 : 0; const s = Math.max(.3, r * .7); for (let k = 0; k < 8; k++) if (inLake(x + Math.cos(k * .785) * s, z + Math.sin(k * .785) * s)) n++; return -deep * n / 9; } : () => 0);
 
   const grid = new Map(), roadGrid = new Map();
   const put = (g, x0, z0, x1, z1, v) => { for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++) for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) { const k = key(i, j), a = g.get(k); a ? a.push(v) : g.set(k, [v]); } };
@@ -353,7 +362,7 @@ export async function loadCity(plan, onProgress) {
     const wall = paint(0), roof = mark && !hills ? paint(7, '#eceae2') : paint(7); ch.ox = trim.ox = x0; ch.oz = trim.oz = z0; ch.oy = trim.oy = (r.y ?? 0) / 10;
     const start = ch.m, tstart = trim.m, one = blocks[0], area = vol / Math.max(1, h), victorian = wall.kind === 7;
     const house = blocks.length === 1 && !r.name && h > 5 && h < 17.5 && area < 420, front = house ? streetSide(one.p, roadsIn) : -1;
-    if (front >= 0) addTrim(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, plan.garages && (victorian || (wall.kind === 5 && vol % 3 < 1.2)));
+    if (front >= 0 && plan.gables && cx * cx + cz * cz < plan.gables ** 2) gables(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, Math.abs(Math.round(cx * 3 + cz * 5)), areaOf(one.p) > 0 ? 1 : -1); else if (front >= 0) addTrim(trim, one.p, front, one[2] ? one[1] - Math.max(one[3], .5) : one[1], wall, plan.garages && (victorian || (wall.kind === 5 && vol % 3 < 1.2)));
     const spec = raw.bridges?.[r.id], made = spec ? HAND.bridge(ch, spec) : HAND[r.id]?.(ch, wall, r); if (made) { ({ h } = made); outlines.length = 0; outlines.push(...made.outlines); x0 = z0 = 1e9; x1 = z1 = -1e9; for (let i = start; i < ch.m; i++) { const v = ch.idx[i] * 3; x0 = Math.min(x0, ch.pos[v]); x1 = Math.max(x1, ch.pos[v]); z0 = Math.min(z0, ch.pos[v + 2]); z1 = Math.max(z1, ch.pos[v + 2]); } }
     for (const k of made ? [] : blocks) addBlock(ch, k, k[4] && !mark ? paint(0, k[4]) : wall, roof, r.id !== 'w766761337' && !(mark && k[1] - k[0] < 4), front);
     if (!mark && blocks.length && !one[2] && area > 130 && h > 6) { // things people put on flat roofs
@@ -364,11 +373,12 @@ export async function loadCity(plan, onProgress) {
     for (const [pos, ix, color] of made ? [] : r.m ?? []) { const own = color && Object.assign(new THREE.Color(color), { kind: 25.5 }); for (let i = 0; i < ix.length; i += 3) {
       const t = [0, 1, 2].map((j) => [pos[ix[i + j] * 3] / 10, Math.max(color ? -3 : 0, pos[ix[i + j] * 3 + 1] / 10), pos[ix[i + j] * 3 + 2] / 10]);
       const flat = Math.abs((t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2])) > .5;
-      ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && (r.id === 'w34633854' || (!mark && r.id !== 'w766761337')));
+      ch.tri(...t, own ?? (flat && !mark ? roof : wall), !color && !mark && r.id !== 'w766761337');
     } }
     if (made) { cx = (x0 + x1) / 2; cz = (z0 + z1) / 2; ({ vol } = made); }
     list.push({ id: r.id, kind: wall.kind, y: ch.oy, wrap: made?.wrap ?? r.wrap, tstart, tcount: trim.m - tstart, name: mark ?? r.name, mark: !!mark, outlines, x0, z0, x1, z1, cx, cz, h, vol, size: sized.get(r.id) ?? made?.size ?? r.size ?? feel(vol, long, h), ck, start, count: ch.m - start, alive: true });
   }
+  if (canals) quays(canals.quays, deep, (x, z) => { const ck = key(Math.floor(x / CHUNK), Math.floor(z / CHUNK)); if (!chunks.has(ck)) { chunks.set(ck, new Chunk()); trims.set(ck, new Chunk()); } return [chunks.get(ck), trims.get(ck)]; });
   onProgress?.(.8); await new Promise((r) => setTimeout(r));
   const mat = cityMaterial(true);
   for (const set of [chunks, trims]) for (const [k, ch] of set) {
@@ -401,7 +411,7 @@ export async function loadCity(plan, onProgress) {
     return null;
   };
   const within = (set) => (x, z) => set.some((o) => x > o.b[0] && x < o.b[2] && z > o.b[1] && z < o.b[3] && inPoly(o.p, x, z));
-  const inLake = within(water), inIsland = within(islands), inPark = within(parks);
+  const inIsland = within(islands), inPark = within(parks);
 
   // Trees
   const trees = [], treeGrid = new Map();
@@ -419,7 +429,7 @@ export async function loadCity(plan, onProgress) {
 
   const { credit, streets, hoods, box } = raw, corners = Array.from({ length: raw.corners.length / 4 }, (_, i) => raw.corners.slice(i * 4, i * 4 + 4)), landmarks = raw.landmarks.map((l) => list.find((b) => b.id === l.id)); raw = null; // the file is big: let it go
   return {
-    group, chunks, trims, buildings: list, near, plan, hills, ground, rest: hills?.rest ?? (() => 0), buildingAt, inPark, inWater: (x, z) => (inLake(x, z) && !inIsland(x, z)) || (!!hills && ground(x, z) < .7), roadsIn, trees, treeGrid, shops, credit, streets, hoods, corners,
+    group, chunks, trims, buildings: list, near, plan, hills, ground, rest, uneven: !!(hills || canals), buildingAt, inPark, inWater: (x, z) => (inLake(x, z) && !inIsland(x, z)) || (!!hills && ground(x, z) < .7), roadsIn, trees, treeGrid, shops, credit, streets, hoods, corners,
     box, landmarks,
     // Take a building off the map and hand back its triangles, centred on its own middle.
     lift(b) {

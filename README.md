@@ -8,11 +8,12 @@ Start as a 10 cm ball on a city pavement. Roll over anything smaller than you, g
 - **San Francisco:** 34,143 real buildings on real hills, ending with the Golden Gate Bridge.
 - **Seattle:** 20,130 real buildings, ending with the Space Needle.
 - **New York City:** 35,187 real buildings, from the Flatiron to One World Trade Center, with the Statue of Liberty out in the harbor.
+- **Amsterdam:** 39,510 real buildings around sunken canals, with the Royal Palace, the Rijksmuseum and a windmill.
 
-| | Roll | Look | Dash | Stuck |
+| | Roll | Look | Dash | Reset |
 |---|---|---|---|---|
-| Keyboard | WASD or arrows | drag, or Q and E | Space | T |
-| Touch | left thumb | right thumb | Dash button | Tow button |
+| Keyboard | WASD or arrows | drag, or Q and E | Space | R |
+| Touch | left thumb | right thumb | Dash button | Reset button |
 | Gamepad | left stick | right stick | A | |
 
 ## Run it
@@ -48,6 +49,7 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 | `src/jobs.js` | Side jobs. Add one with a line in the list at its top |
 | `src/card.js` | The share card |
 | `src/marks.js` | The Capitol, the Golden Gate Bridge, the Space Needle and others, built from their real dimensions when the city loads, and any suspension bridge OpenCities describes |
+| `src/canal.js` | Quay walls, arched bridges and Dutch gables |
 | `src/pack.js`, `src/data.js` | The binary file format, and loading it |
 | `public/share.php` | What a shared link shows: a page and a picture drawn from the numbers in the link |
 | `src/collection.js` | The screen that shows everything you have rolled up |
@@ -58,7 +60,7 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 | `tools/bake-trees.py` | Photographs real tree models and turns them into light cut-out cards |
 | `tools/bake-looks.py` | Works out what each building is made of (DC tax assessor), its roof color (2025 aerial photo), and makes the wall photos. Run it after `npm run bake` |
 | `tools/map.mjs sf`, `tools/bake-sf.py` | San Francisco, in two steps: streets, hills and landmarks from OpenCities, then every house from the city's open data |
-| `tools/map.mjs`, `tools/bake.py`, `tools/places.json` | **Any other city** (Seattle and New York so far). Describe it in `places.json`, then run the steps at the top of `bake.py` |
+| `tools/map.mjs`, `tools/bake.py`, `tools/places.json` | **Any other city** (Seattle, New York and Amsterdam so far). Describe it in `places.json`, then run the steps at the top of `bake.py` |
 | `tools/statue.py` | Shrinks the Statue of Liberty |
 | `tools/rebake.py` | Bakes a few models again without touching the rest: `python tools/rebake.py toolbox fridge` |
 | `tools/sheet.cjs` | Photographs every model front and back. Look it over after baking any |
@@ -73,6 +75,7 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 - **City data** (`data/dc.json`): [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Map: [OpenCities](https://opencities.dev), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). It is a cropped and simplified version of the OpenCities map of Washington, DC, made by `tools/bake-city.mjs`, and also includes data from [DC GIS](https://opendata.dc.gov/) and DC Urban Forestry (CC BY 4.0), G. Edward Johnson (CC BY 4.0), the National Park Service and the USGS. The game shows this credit on screen: keep it there.
 - **San Francisco** (`sf.json`): ODbL, from OpenCities and OpenStreetMap, with houses and trees from [DataSF](https://data.sf.gov/) and heights from the USGS (both public domain). Full list in [credits.html](public/credits.html).
 - **Seattle and New York** (`seattle.json`, `newyork.json`): ODbL, from OpenCities and OpenStreetMap. The Empire State Building is by sqcgl and the Statue of Liberty by 3Dystopia (both CC BY 4.0). Full list in [credits.html](public/credits.html).
+- **Amsterdam** (`amsterdam.json`): ODbL, from OpenCities and OpenStreetMap, with heights and roofs from 3DBAG (CC BY 4.0).
 - **Buildings** (`looks.json`, `walls.webp`): materials and roof colors from [DC GIS](https://opendata.dc.gov/) (CC BY 4.0), photos from Poly Haven and ambientCG (CC0).
 - **Sound** (`music.mp3`, `sounds.mp3`): original, played by the FluidR3 instruments (CC BY 3.0).
 - **Models** (`props.*`, `shapes.json` and `trees.*` in `data` and `src/media`): [NVIDIA SimReady](https://huggingface.co/datasets/nvidia/simready-assets) (CC BY 4.0), [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), and 39 models by Sketchfab artists (CC BY 4.0 or CC0). Every artist is listed in [credits.html](public/credits.html), which the game links to: keep that link.

@@ -10,6 +10,7 @@ const SAY = { // what each kind shouts when the ball comes for it. sf: in San Fr
 const LOCAL = {
   sf: { staffer: ['We\'re pivoting!', 'This is a growth ball!'], lobbyist: ['I\'d like to invest!', 'What\'s the valuation?!'] },
   seattle: { staffer: ['It works on my machine!', 'I have a stand-up in five!'], lobbyist: ['Let\'s circle back!', 'Is this on the roadmap?'], p3: ['Is it always this rainy?', 'Which way is the Needle?!'] },
+  amsterdam: { staffer: ['Mind the Vermeers!', 'This is not on the tour!'], lobbyist: ['My carats!', 'I know my rights!'], p1: ['Fietspad! FIETSPAD!', 'Doe normaal!'], p2: ['Not my bicycle!', 'Godverdorie!'], p3: ['Is this the queue for the museum?', 'Into the canal! Quick!'] },
   newyork: { staffer: ['Sell! SELL!', 'I know a guy!'], lobbyist: ['You\'ll never roll in this town again!', 'I smell a musical!'], p1: ['Hey! I\'m walking here!', 'Forget about it!'], p2: ['That\'s rent controlled!', 'Every single day!'], p3: ['Is this the line for the show?', 'Get a photo! Run!'] },
 };
 const ANY = ['Run!', 'AAAH!', 'It\'s getting bigger!', 'Is that a sofa?!', 'Somebody call someone!'], SMALL = ['Ooh, a ball!', 'Aww, a tiny ball.', 'Is that yours?', 'Careful, little ball.'], CAUGHT = ['Wheee!', 'Put me down!', 'I can see my house!', 'This is my stop!', 'I\'m in a meeting!', 'Tell my cat!', 'Actually, this is nice.'];

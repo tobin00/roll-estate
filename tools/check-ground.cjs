@@ -3,7 +3,7 @@
 // It hides everything but the ground and draws it twice, once as in the game and once with the layers ten times further apart, where nothing can poke through. The two should match.
 const { chromium } = require('playwright');
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), cities = process.argv.length > 2 ? process.argv.slice(2) : ['dc', 'sf', 'seattle', 'newyork']; let bad = 0;
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), cities = process.argv.length > 2 ? process.argv.slice(2) : ['dc', 'sf', 'seattle', 'newyork', 'amsterdam']; let bad = 0;
   for (const c of cities) {
     const page = await browser.newPage({ viewport: { width: 640, height: 400 } }); await page.goto(`http://localhost:4173/?bot&fixed&go&still&city=${c}&q=0`); await page.waitForFunction(() => window.sim, null, { timeout: 120000 });
     const out = await page.evaluate(async () => {
