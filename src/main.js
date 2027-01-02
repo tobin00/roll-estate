@@ -364,7 +364,7 @@ const pickSpot = (k, back) => choices(`Where in ${CITIES[k].short}?`, CITIES[k].
 }]), back);
 // Back to a lucky penny
 function clear() {
-  ball.bare(START_D); bag.empty(); for (const f of flying) scene.remove(f.m); flying.length = 0; clock = goal = dashT = dashWait = bumpWait = count = wonAt = idle = gotT = signT = 0; biggest = START_D; day = -1; camPitch = .4; camDist = 1; $('got').textContent = ''; $('sign').classList.remove('on'); pilot.bad.clear();
+  audio.change(); ball.bare(START_D); bag.empty(); for (const f of flying) scene.remove(f.m); flying.length = 0; clock = goal = dashT = dashWait = bumpWait = count = wonAt = idle = gotT = signT = 0; biggest = START_D; day = -1; camPitch = .4; camDist = 1; $('got').textContent = ''; $('sign').classList.remove('on'); pilot.bad.clear();
 }
 // The nearest bit of pavement with room for the ball.
 function spot(x, z, r) {

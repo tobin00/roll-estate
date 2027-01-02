@@ -53,7 +53,7 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 | `src/pack.js`, `src/data.js` | The binary file format, and loading it |
 | `public/share.php` | What a shared link shows: a page and a picture drawn from the numbers in the link |
 | `src/collection.js` | The screen that shows everything you have rolled up |
-| `src/audio.js` | Plays the music and sound effects, and keeps pickups in tune with the band |
+| `src/audio.js` | Plays the music (a random song each game) and sound effects, and keeps pickups in tune with the band |
 | `tools/bake-city.mjs` | Turns an OpenCities place into `data/dc.json` |
 | `tools/bake-props.py` | Downloads models (NVIDIA SimReady, Objaverse, Microsoft Rocketbox) and shrinks them into one picture and one JSON of shapes. Pick models in the list at its top. Run `tools/fix-beetle.py` after it |
 | `tools/from-blender.py` | Reads .glb and .fbx files for it, and poses people mid-stride |
@@ -65,7 +65,7 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 | `tools/rebake.py` | Bakes a few models again without touching the rest: `python tools/rebake.py toolbox fridge` |
 | `tools/sheet.cjs` | Photographs every model front and back. Look it over after baking any |
 | `tools/check-ground.cjs` | Looks for ground that flickers, in every city and at every size |
-| `tools/make-sound.py` | Writes and plays the music, and makes the sound effects |
+| `tools/make-sound.py`, `tools/make-songs.py` | Write and play the music: the first song and the sound effects, then the other four. `tools/band.py` is what they share |
 
 **Testing:** `?bot` plays by itself and adds two functions to the console: `sim(seconds)` runs the rules fast without drawing, and `ram(size)` drives a ball of that size into buildings and counts how often it gets inside or stuck. `?d=30&at=-400,200` starts at a size and a spot (metres east and south of the start). The corner readout shows frame rate, script time, draw calls and triangles. Quality and resolution drop by themselves when the frame rate does; `?fixed` turns that off, `?q=0` to `?q=2` picks a quality, and `?day=0` to `?day=1` picks the time of day.
 
@@ -77,6 +77,6 @@ Every push to `main` is built by GitHub and sent to DreamHost (`.github/workflow
 - **Seattle and New York** (`seattle.json`, `newyork.json`): ODbL, from OpenCities and OpenStreetMap. The Empire State Building is by sqcgl and the Statue of Liberty by 3Dystopia (both CC BY 4.0). Full list in [credits.html](public/credits.html).
 - **Amsterdam** (`amsterdam.json`): ODbL, from OpenCities and OpenStreetMap, with heights and roofs from 3DBAG (CC BY 4.0).
 - **Buildings** (`looks.json`, `walls.webp`): materials and roof colors from [DC GIS](https://opendata.dc.gov/) (CC BY 4.0), photos from Poly Haven and ambientCG (CC0).
-- **Sound** (`music.mp3`, `sounds.mp3`): original, played by the FluidR3 instruments (CC BY 3.0).
+- **Sound** (`music.mp3`, `song-*.mp3`, `sounds.mp3`): original, played by the FluidR3 instruments (CC BY 3.0).
 - **Models** (`props.*`, `shapes.json` and `trees.*` in `data` and `src/media`): [NVIDIA SimReady](https://huggingface.co/datasets/nvidia/simready-assets) (CC BY 4.0), [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), and 39 models by Sketchfab artists (CC BY 4.0 or CC0). Every artist is listed in [credits.html](public/credits.html), which the game links to: keep that link.
 - **Fonts:** Titan One and Nunito Sans, SIL Open Font License.
