@@ -23,7 +23,7 @@ float sunlit(vec3 n) { // 1 in the sun, 0 in shadow: a sharp map round the ball,
   if (rich < .5) return s; vec2 g = (cameraPosition.xz + vRay.xz) * .00085 + vec2(time * .0011, time * .0006); return s * mix(1., smoothstep(.62, .46, texture2D(uNoise, g).r * .6 + texture2D(uNoise, g * 2.3).g * .4), .42); // clouds pass over
 }
 vec3 relief(vec3 n, float h) { // tilt a surface by a height, in metres, without needing a second picture
-  vec3 px = dFdx(vRay), py = dFdy(vRay), a = cross(py, n), b = cross(n, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g); }
+  vec3 px = dFdx(vRay), py = dFdy(vRay), a = cross(py, n), b = cross(n, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return det == 0. ? n : normalize(abs(det) * n - g); } // no tilt where two pixels land on the same spot, or the sum comes out black
 // shine.x: how mirror-like head on. shine.y: how much of that to show. leafy light comes through as well as off.
 vec3 lit(vec3 albedo, vec3 n, vec3 flatN, vec2 shine, float through) {
   float nl = dot(n, sunDir), sun = max(nl, 0.); if (through > 0.) sun = mix(sun, .55 + .45 * abs(nl), through);

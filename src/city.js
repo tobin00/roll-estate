@@ -31,13 +31,13 @@ function groundMaterial(land, kerb) { // kerb: how wide the pavement is
     Object.assign(s.uniforms, { kerb: { value: kerb }, photos, tones: { value: [land, ...TONES.slice(1)].map((c) => new THREE.Color(c)) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lane; attribute vec4 tone; varying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; const float LAYER[8] = float[8](1., 2., 3., 4., 2., 4., 5., 6.);')
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vP = position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x); vHalf = tone.w;
+        bool web = tone.w < 0.; vec3 away = web ? vec3(position.x, position.y - cameraPosition.y, position.z) : position - cameraPosition; vP = web ? cameraPosition.xz + position.xz : position.xz; vLane = lane; vUp = tone.yzw; vKind = abs(tone.x); vHalf = tone.w;
         // Each layer is drawn a touch nearer the eye than the one below, along the same line of sight, so nothing moves on screen. The plain under everything is a touch further.
         // Distances are taken from the camera first: this far from the map's middle, a graphics chip rounds to a quarter of a millimetre.
-        mvPosition = vec4(mat3(viewMatrix) * (position - cameraPosition) * (tone.w < 0. ? 1.004 : 1. - LAYER[int(vKind + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
+        mvPosition = vec4(mat3(viewMatrix) * away * (web ? 1.004 : 1. - LAYER[int(vKind + .5)] * 8e-4), 1.); gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP, vLane; varying vec3 vUp; flat varying float vKind, vHalf; uniform float kerb; uniform sampler2DArray photos; uniform vec3 tones[8];');
     finish(s, `
-      int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vP.x) + fwidth(vP.y);
+      int kind = int(vKind + .5); vec3 up = normalize(vec3(-vUp.x, 1., -vUp.y)), base = tones[kind]; float w = fwidth(vRay.x) + fwidth(vRay.z);
       if (kind == 2) { // water: ripples that tip the sky's reflection about
         vec2 a = vP * .035 + vec2(time * .006, time * .004), b = vP * .11 - vec2(time * .011, -time * .007), e = vP * .46 + vec2(-time * .03, time * .02); vec4 q = texture2D(uNoise, a) + texture2D(uNoise, b) + texture2D(uNoise, e) * smoothstep(3., .3, w) - 1.5;
         vec3 n = normalize(vec3(q.x * .11, 1., q.y * .11)); float far = smoothstep(.5, 12., w); n = normalize(mix(n, vec3(0., 1., 0.), far * .6));
@@ -80,9 +80,14 @@ export function noise() {
   noiseTex.generateMipmaps = true; noiseTex.needsUpdate = true;
   return noiseTex;
 }
-function plain(y, kind) { // a great flat square under the whole map
-  const g = new THREE.BufferGeometry(), R = 12000; g.setAttribute('position', new THREE.Float32BufferAttribute([-R, y, -R, R, y, -R, R, y, R, -R, y, R], 3)); g.setAttribute('lane', new THREE.Float32BufferAttribute(new Float32Array(8), 2));
-  g.setAttribute('tone', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [kind, 0, 0, -1]), 4)); g.setIndex([0, 1, 2, 0, 2, 3]); return g;
+// The flat land or sea under the whole map. It is a web of rings that travels with the camera, small triangles close by and big ones far off. One great square will not do: a graphics chip
+// loses its place in a triangle that runs for kilometres past the camera, so up close the grass came flickering up through the pavement, with black specks where the light could not be worked out.
+function plain(y, kind) {
+  const g = new THREE.BufferGeometry(), N = 24, pos = [0, y, 0], idx = []; let n = 0;
+  for (let r = .1; r < 14000; r *= 1.5, n++) for (let i = 0; i < N; i++) { const a = (i + n % 2 / 2) / N * Math.PI * 2; pos.push(Math.cos(a) * r, y, Math.sin(a) * r); }
+  for (let i = 0; i < N; i++) { idx.push(0, 1 + i, 1 + (i + 1) % N); for (let k = 0; k < n - 1; k++) { const a = 1 + k * N, b = a + N, j = (i + 1) % N; k % 2 ? idx.push(a + i, b + i, b + j, a + i, b + j, a + j) : idx.push(a + i, b + i, a + j, a + j, b + i, b + j); } }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const many = pos.length / 3; g.setAttribute('lane', new THREE.Float32BufferAttribute(new Float32Array(many * 2), 2));
+  g.setAttribute('tone', new THREE.Float32BufferAttribute(Array.from({ length: many }, () => [kind, 0, 0, -1]).flat(), 4)); g.setIndex(idx); return g;
 }
 function strips(roads, extra) { // four corners to each stretch of street
   const pos = [], idx = [], lane = [];
@@ -314,7 +319,7 @@ export async function loadCity(plan, onProgress) {
   // Ground
   const roads = raw.roads.map(([w, ...p]) => ({ w: w / 10, p: sc(p) }));
   const parks = raw.parks.map(sc).map((p) => ({ p, b: bounds(p) })), islands = raw.islands.map(sc).map((p) => ({ p, b: bounds(p) })), water = raw.water.map(sc).map((p) => ({ p, b: bounds(p) }));
-  const hills = raw.hills && makeHills(raw.hills), [bx, bz, ex, ez] = raw.box, paint = hills ?? makeHills({ x: bx - 200, z: bz - 200, cell: 64, nx: Math.ceil((ex - bx + 400) / 64) + 1, nz: Math.ceil((ez - bz + 400) / 64) + 1 });
+  const hills = raw.hills && makeHills(raw.hills), [bx, bz, ex, ez] = raw.box, paint = hills ?? makeHills({ x: bx - 200, z: bz - 200, cell: 32, nx: Math.ceil((ex - bx + 400) / 32) + 1, nz: Math.ceil((ez - bz + 400) / 32) + 1 });
   const floor = groundMaterial(hills ? '#827c70' : '#68753f', hills ? 2.6 : 3.2), under = new THREE.Mesh(plain(hills ? -.15 : 0, hills ? 2 : 0), floor); under.frustumCulled = false; under.renderOrder = 2; group.add(under); // the sea, or open grass
   if (hills) paint.area(raw.land.map(sc), 0);
   paint.area(parks.map((o) => o.p), 1); paint.area(water.map((o) => o.p), 2); paint.area(islands.map((o) => o.p), 3); if (hills) paint.area(raw.piers.map(sc), 4);
